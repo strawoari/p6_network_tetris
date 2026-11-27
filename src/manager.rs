@@ -332,8 +332,8 @@ impl GameManager {
                 self.curr_pos += offset + Position(0, 1);
                 None
             }
-            TetrisAction::S => panic!(),
-            TetrisAction::Q => panic!(),
+            // obsolete
+            TetrisAction::S | TetrisAction::Q => Some(true),
         }
     }
 

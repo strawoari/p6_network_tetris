@@ -38,7 +38,7 @@ fn any_filled(mp: &MultiplayerManager, idx: usize) -> bool {
 
 #[test]
 fn multiline_clear_sends_garbage() {
-    let mut mp = MultiplayerManager::new();
+    let mut mp = MultiplayerManager::new(SETTINGS.seed);
     // p1 clears 4 lines -> s1 = 3 garbage rows to p2.
     mp.exchange_garbage(4, 0, true, false);
     assert_eq!(rows(&mp, 0), 0);
@@ -47,7 +47,7 @@ fn multiline_clear_sends_garbage() {
 
 #[test]
 fn single_line_clear_sends_nothing() {
-    let mut mp = MultiplayerManager::new();
+    let mut mp = MultiplayerManager::new(SETTINGS.seed);
     mp.exchange_garbage(1, 1, true, true);
     assert_eq!(rows(&mp, 0), 0);
     assert_eq!(rows(&mp, 1), 0);
@@ -55,7 +55,7 @@ fn single_line_clear_sends_nothing() {
 
 #[test]
 fn sending_cancels_own_pending_garbage() {
-    let mut mp = MultiplayerManager::new();
+    let mut mp = MultiplayerManager::new(SETTINGS.seed);
     // p2 clears 3 lines -> s2 = 2 pending rows sent to p1.
     mp.exchange_garbage(0, 3, false, true);
     assert_eq!(rows(&mp, 0), 2);
@@ -67,7 +67,7 @@ fn sending_cancels_own_pending_garbage() {
 
 #[test]
 fn newly_sent_garbage_is_not_immediately_applied() {
-    let mut mp = MultiplayerManager::new();
+    let mut mp = MultiplayerManager::new(SETTINGS.seed);
     mp.exchange_garbage(4, 0, true, false);
     // Timer started at garbage_queue_time and was aged once this tick.
     assert_eq!(
@@ -84,7 +84,7 @@ fn newly_sent_garbage_is_not_immediately_applied() {
 
 #[test]
 fn ready_garbage_applies_with_a_shared_hole_column() {
-    let mut mp = MultiplayerManager::new();
+    let mut mp = MultiplayerManager::new(SETTINGS.seed);
     // p2 clears 3 lines -> sends a 2-row aligned block to p1.
     mp.exchange_garbage(0, 3, false, true);
     assert_eq!(rows(&mp, 0), 2);
@@ -107,7 +107,7 @@ fn ready_garbage_applies_with_a_shared_hole_column() {
 
 #[test]
 fn garbage_can_top_out_a_player() {
-    let mut mp = MultiplayerManager::new();
+    let mut mp = MultiplayerManager::new(SETTINGS.seed);
     // Send more garbage rows than the playfield is tall: once a row is pushed
     // to or above row `height`, the receiving player tops out.
     let send = SETTINGS.height + 1;
@@ -119,7 +119,7 @@ fn garbage_can_top_out_a_player() {
 
 #[test]
 fn tick_hard_drops_lock_pieces_on_both_boards() {
-    let mut mp = MultiplayerManager::new();
+    let mut mp = MultiplayerManager::new(SETTINGS.seed);
     mp.tick(TetrisAction::H, TetrisAction::H);
     // A hard drop locks the piece, so both boards now have filled cells.
     assert!(any_filled(&mp, 0));

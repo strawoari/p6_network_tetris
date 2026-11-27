@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use std::sync::mpsc::channel;
 
 use p5_tetris::bot::BadBot;
-use p5_tetris::bot::GarbageLine;
 use p5_tetris::bot::GoodBot;
 use p5_tetris::bot::MultiPlayerBot;
 use p5_tetris::multiplayer::MultiplayerManager;
@@ -150,7 +149,7 @@ fn multi_player(input_paths: &Vec<PathBuf>) {
     let p1_content = fs::read_to_string(&input_paths[0]).expect("error reading file ");
     let p2_content = fs::read_to_string(&input_paths[1]).expect("error reading file ");
 
-    let mut mp = MultiplayerManager::new();
+    let mut mp = MultiplayerManager::new(SETTINGS.seed);
 
     for (c1, c2) in zip(
         p1_content.chars().filter(|c| !c.is_ascii_whitespace()),
@@ -173,14 +172,9 @@ fn simulate_multi_bots(mut goodbot_file: File, mut badbot_file: File, resources:
     let mut goodbot = GoodBot::new(&resources);
     let mut badbot = BadBot::new(&resources);
 
-    let mut manager = MultiplayerManager::new();
+    let mut manager = MultiplayerManager::new(SETTINGS.seed);
 
     while manager.topped_out() == (false, false) {
-        let (board1, board2) = manager.boards();
-
-        // TODO: finish manager.garbages()
-        // let (garbage1, garbage2) = manager.garbages();
-        let (garbage1, garbage2) = (Vec::<GarbageLine>::new(), Vec::<GarbageLine>::new());
         let action1 = goodbot.get_move();
         let action2 = badbot.get_move();
         manager.tick((&action1).into(), (&action2).into());

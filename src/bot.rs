@@ -62,6 +62,23 @@ pub enum TetrisAction {
     E,
 }
 
+impl TetrisAction {
+    /// Parses an action from client bot (`C W L R D H E`, uppercase only).
+    //  Malformed message yields None and return ERR.
+    pub fn from_wire(c: char) -> Option<Self> {
+        match c {
+            'C' => Some(TetrisAction::C),
+            'W' => Some(TetrisAction::W),
+            'L' => Some(TetrisAction::L),
+            'R' => Some(TetrisAction::R),
+            'D' => Some(TetrisAction::D),
+            'H' => Some(TetrisAction::H),
+            'E' => Some(TetrisAction::E),
+            _ => None,
+        }
+    }
+}
+
 impl Into<tetromino::TetrisAction> for &TetrisAction {
     fn into(self) -> tetromino::TetrisAction {
         match self {
@@ -603,13 +620,7 @@ impl GoodMultiBot {
         }
     }
 
-    fn get_move(
-        &mut self,
-        p1_state: &BoardState,
-        _p1_garbage: &[GarbageLine],
-        _p2_state: &BoardState,
-        _p2_garbage: &[GarbageLine],
-    ) -> TetrisAction {
+    fn get_move(&mut self, p1_state: &BoardState, _p2_state: &BoardState) -> TetrisAction {
         self.bot.get_move(p1_state)
     }
 }
@@ -627,13 +638,7 @@ impl BadMultiBot {
         Self {}
     }
 
-    fn get_move(
-        &mut self,
-        _p1_state: &BoardState,
-        _p1_garbage: &[GarbageLine],
-        _p2_state: &BoardState,
-        _p2_garbage: &[GarbageLine],
-    ) -> TetrisAction {
+    fn get_move(&mut self, _p1_state: &BoardState, _p2_state: &BoardState) -> TetrisAction {
         TetrisAction::H
     }
 }
@@ -647,15 +652,15 @@ impl MultiPlayerBot for GoodBot {
     fn new(config: &Path) -> Self {
         Self {
             bot: GoodMultiBot::new(), 
-            manager: MultiplayerManager::new()
+            // TODO: rebuild this with the seed from `GAME_START` once the
+            // client harness can pass it in.
+            manager: MultiplayerManager::new(SETTINGS.seed)
         }
     }
 
     fn get_move(&mut self) -> TetrisAction {
         let (board1, board2) = self.manager.boards();
-
-        let (garbage1, garbage2) = (Vec::<GarbageLine>::new(), Vec::<GarbageLine>::new());
-        self.bot.get_move(&board1, &garbage1, &board2, &garbage2)
+        self.bot.get_move(&board1, &board2)
     }
 
     fn update_with(&mut self, p_actions: &[TetrisAction]){
@@ -672,7 +677,9 @@ impl MultiPlayerBot for BadBot {
     fn new(config: &Path) -> Self {
         Self {
             bot: GoodMultiBot::new(), 
-            manager: MultiplayerManager::new()
+            // TODO: rebuild this with the seed from `GAME_START` once the
+            // client harness can pass it in.
+            manager: MultiplayerManager::new(SETTINGS.seed)
         }
     }
 

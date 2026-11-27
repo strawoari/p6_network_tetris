@@ -33,6 +33,31 @@ pub struct Player {
 }
 
 impl Player {
+    /// Creates a fresh player. `seed` gives tetromino setup and garbage hole RNG.
+    pub fn new(seed: [u8; 16]) -> Self {
+        // To satisfy `GameManager::new`.
+        let (_tx, rx) = channel::<TetrisAction>();
+        let (tx_outcome, _rx_outcome) = channel();
+        let board = Board::new(SETTINGS.width, SETTINGS.height);
+        let bag = SETTINGS.bag();
+        let bag_randomizer = BagRandomizer::from_parts(bag.into_iter(), seed);
+        let game = GameManager::new(
+            SETTINGS.gravity,
+            SETTINGS.gravity_decrease,
+            SETTINGS.lock_delay,
+            rx,
+            tx_outcome,
+            board,
+            bag_randomizer,
+        );
+        Player {
+            game,
+            garbage_queue: VecDeque::new(),
+            garbage_rng: Xoshiro128PlusPlus::from_seed(seed),
+            topped_out: false,
+        }
+    }
+
     /// Add one garbage row to the bottom.
     // Return true if this pushed a cell to or above row `height` i.e. top out.
     fn apply_garbage_row(&mut self, hole_col: usize) -> bool {
@@ -48,34 +73,11 @@ pub struct MultiplayerManager {
 }
 
 impl MultiplayerManager {
-    pub fn new() -> Self {
+    /// Server hands both bots the same seed.
+    pub fn new(seed: [u8; 16]) -> Self {
         Self {
-            players: [Self::make_player(), Self::make_player()],
+            players: [Player::new(seed), Player::new(seed)],
             garbage_queue_time: SETTINGS.garbage_queue_time,
-        }
-    }
-
-    fn make_player() -> Player {
-        // To satisfy `GameManager::new`.
-        let (_tx, rx) = channel::<TetrisAction>();
-        let (tx_outcome, _rx_outcome) = channel();
-        let board = Board::new(SETTINGS.width, SETTINGS.height);
-        let bag = SETTINGS.bag();
-        let bag_randomizer = BagRandomizer::from_parts(bag.into_iter(), SETTINGS.seed);
-        let game = GameManager::new(
-            SETTINGS.gravity,
-            SETTINGS.gravity_decrease,
-            SETTINGS.lock_delay,
-            rx,
-            tx_outcome,
-            board,
-            bag_randomizer,
-        );
-        Player {
-            game,
-            garbage_queue: VecDeque::new(),
-            garbage_rng: Xoshiro128PlusPlus::from_seed(SETTINGS.seed),
-            topped_out: false,
         }
     }
 
@@ -88,12 +90,6 @@ impl MultiplayerManager {
             self.players[0].game.to_board_state(),
             self.players[1].game.to_board_state(),
         )
-    }
-
-    pub fn garbages(&self) -> (&[GarbageLine], &[GarbageLine]) {
-        // TODO: replace the following with real garbage lines
-        // (&self.players[0].garbage_queue, &self.players[1].garbage_queue)
-        todo!()
     }
 
     /// Advances both boards by one frame and then resolves garbage.
