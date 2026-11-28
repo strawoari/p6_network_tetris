@@ -177,7 +177,7 @@ fn simulate_multi_bots(mut goodbot_file: File, mut badbot_file: File, resources:
     while manager.topped_out() == (false, false) {
         let action1 = goodbot.get_move();
         let action2 = badbot.get_move();
-        manager.tick((&action1).into(), (&action2).into());
+        manager.tick(action1, action2);
 
         goodbot_file
             .write_all(&[Into::<u8>::into(action1)])
