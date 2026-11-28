@@ -57,7 +57,7 @@ fn can_clear_40_lines() {
         let action = bot.get_move();
         bot.update_with(action);
 
-        match manager.step((&action).into()) {
+        match manager.step(action) {
             Ok(outcome) => {
                 lines_cleared += outcome.lines_cleared;
                 if outcome.topped_out || lines_cleared >= 40 {
@@ -101,7 +101,7 @@ fn single_bot_test() {
                 break;
             }
             let action = bot.get_move(&outcome.0);
-            if tx.send((&action).into()).is_err() {
+            if tx.send(action).is_err() {
                 break;
             }
         }

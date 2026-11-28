@@ -1,6 +1,7 @@
+use std::iter::zip;
 use std::sync::mpsc::{Receiver, Sender};
 
-use crate::board::Board;
+use crate::board::{Board, CellState};
 use crate::bot::BoardState;
 use crate::setting::SETTINGS;
 use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState, TetrominoType};
@@ -265,36 +266,50 @@ impl GameManager {
     pub fn movement(&mut self, action: TetrisAction) -> Option<bool> {
         match action {
             TetrisAction::C => {
-                let offsets = SETTINGS.wall_kick(
+                let offsets_start = SETTINGS.wall_kick(
+                    &self.curr_tetromino.ttype,
+                    &self.curr_tetromino.rotation,
+                );
+                let offsets_end = SETTINGS.wall_kick(
                     &self.curr_tetromino.ttype,
                     &self.curr_tetromino.rotation.clockwise(),
                 );
+
+                let offsets = zip(offsets_start, offsets_end)
+                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
 
                 for offset in offsets {
                     let Ok(new_state) = self.curr_tetromino.peek_rotate(action) else {
                         continue;
                     };
-                    if self.is_valid_state(&new_state, *offset) {
+                    if self.is_valid_state(&new_state, offset) {
                         self.curr_tetromino.rotate(action).unwrap();
-                        self.curr_pos += *offset;
+                        self.curr_pos += offset;
                         return Some(true);
                     }
                 }
                 Some(false)
             }
             TetrisAction::W => {
-                let offsets = SETTINGS.wall_kick(
+                let offsets_start = SETTINGS.wall_kick(
+                    &self.curr_tetromino.ttype,
+                    &self.curr_tetromino.rotation,
+                );
+                let offsets_end = SETTINGS.wall_kick(
                     &self.curr_tetromino.ttype,
                     &self.curr_tetromino.rotation.counter_clockwise(),
                 );
+
+                let offsets = zip(offsets_start, offsets_end)
+                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
 
                 for offset in offsets {
                     let Ok(new_state) = self.curr_tetromino.peek_rotate(action) else {
                         continue;
                     };
-                    if self.is_valid_state(&new_state, *offset) {
+                    if self.is_valid_state(&new_state, offset) {
                         self.curr_tetromino.rotate(action).unwrap();
-                        self.curr_pos += *offset;
+                        self.curr_pos += offset;
                         return Some(true);
                     }
                 }
@@ -338,23 +353,15 @@ impl GameManager {
     }
 
     pub fn to_board_state(&self) -> crate::bot::BoardState {
-        let mut grid = [[crate::bot::CellState::Empty; 10]; 20];
+        let mut grid = [[CellState::Empty; 10]; 20];
         for r in 0..20.min(self.board.height) {
             for c in 0..10.min(self.board.width) {
                 if !self.board.is_empty(&Position(c as isize, r as isize)) {
-                    grid[r][c] = crate::bot::CellState::Filled;
+                    grid[r][c] = CellState::Filled;
                 }
             }
         }
-        let tetromino = match self.curr_tetromino.ttype {
-            TetrominoType::I => crate::bot::TetrominoType::I,
-            TetrominoType::J => crate::bot::TetrominoType::J,
-            TetrominoType::L => crate::bot::TetrominoType::L,
-            TetrominoType::O => crate::bot::TetrominoType::O,
-            TetrominoType::S => crate::bot::TetrominoType::S,
-            TetrominoType::T => crate::bot::TetrominoType::T,
-            TetrominoType::Z => crate::bot::TetrominoType::Z,
-        };
+        let tetromino = self.curr_tetromino.ttype;
         crate::bot::BoardState {
             tetromino_row: self.curr_pos.1 as usize,
             tetromino_col: self.curr_pos.0 as usize,

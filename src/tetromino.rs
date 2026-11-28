@@ -82,12 +82,27 @@ impl Into<TetrisAction> for char {
     }
 }
 
+impl Into<u8> for TetrisAction {
+    fn into(self) -> u8 {
+        match self {
+            TetrisAction::C => b'C',
+            TetrisAction::W => b'W',
+            TetrisAction::L => b'L',
+            TetrisAction::R => b'R',
+            TetrisAction::D => b'D',
+            TetrisAction::H => b'H',
+            TetrisAction::E => b'E',
+            _ => panic!()
+        }
+    }
+}
+
 #[repr(u8)]
 #[derive(Debug, Clone, Copy)]
 pub enum Rotation {
     Origin = 0,
     Right = 1,
-    Inverse = 2,
+    Inversion = 2,
     Left = 3,
 }
 
@@ -95,8 +110,8 @@ impl Rotation {
     pub fn clockwise(&self) -> Rotation {
         match self {
             Rotation::Origin => Rotation::Right,
-            Rotation::Right => Rotation::Inverse,
-            Rotation::Inverse => Rotation::Left,
+            Rotation::Right => Rotation::Inversion,
+            Rotation::Inversion => Rotation::Left,
             Rotation::Left => Rotation::Origin,
         }
     }
@@ -105,8 +120,8 @@ impl Rotation {
         match self {
             Rotation::Origin => Rotation::Left,
             Rotation::Right => Rotation::Origin,
-            Rotation::Inverse => Rotation::Right,
-            Rotation::Left => Rotation::Inverse,
+            Rotation::Inversion => Rotation::Right,
+            Rotation::Left => Rotation::Inversion,
         }
     }
 }
