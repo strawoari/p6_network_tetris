@@ -82,7 +82,7 @@ impl Board {
         string
     }
 
-    fn get(&self, position: &Position) -> Option<&CellState> {
+    pub fn get(&self, position: &Position) -> Option<&CellState> {
         if position.0 < 0 || position.1 < 0 {
             return None;
         }
