@@ -36,7 +36,7 @@ fn single_player_batch_test() {
 
         println!("Current file: {:?}", input_path.file_name());
         let handle = std::thread::spawn(move || {
-            manager.run().unwrap();
+            manager.auto_run().unwrap();
             manager.show_as_string()
         });
 

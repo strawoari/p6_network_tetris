@@ -2,7 +2,6 @@ use std::iter::zip;
 use std::sync::mpsc::{Receiver, Sender};
 
 use crate::board::{Board, CellState};
-use crate::bot::BoardState;
 use crate::setting::SETTINGS;
 use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState, TetrominoType};
 
@@ -15,10 +14,11 @@ pub enum ManagerError {
     RemoveFromEmptyPosition,
     ActionError,
     ReceiveError,
+    MoveWhenToppedOut,
 }
 
 /// What happened during a single Step.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub struct StepOutcome {
     /// Number of full rows cleared when the piece locked this frame (0 if none).
     pub lines_cleared: usize,
@@ -30,7 +30,7 @@ pub struct StepOutcome {
 
 pub struct GameManager {
     rx: Receiver<TetrisAction>,
-    tx: Sender<(BoardState, StepOutcome)>,
+    tx: Sender<StepOutcome>,
     /// Frames elapsed since the current piece was last forced down by gravity.
     time: u64,
     gravity: u64,
@@ -38,12 +38,12 @@ pub struct GameManager {
     gravity_decrease: u64,
     /// Frames a piece may rest on the ground before it locks into place.
     lock_delay: u64,
-    pub board: Board,
-    prev_outcome: StepOutcome,
+    board: Board,
     bag_randomizer: BagRandomizer<TetrominoType>,
     position: Position,
     tetromino: Tetromino,
     lines_cleared: usize,
+    topped_out: bool,
 }
 
 impl GameManager {
@@ -52,7 +52,7 @@ impl GameManager {
         gravity_decrease: u64,
         lock_delay: u64,
         rx: Receiver<TetrisAction>,
-        tx: Sender<(BoardState, StepOutcome)>,
+        tx: Sender<StepOutcome>,
         board: Board,
         mut bag_randomizer: BagRandomizer<TetrominoType>,
     ) -> Self {
@@ -69,22 +69,12 @@ impl GameManager {
             gravity_decrease,
             lock_delay,
             board,
-            prev_outcome: StepOutcome {
-                lines_cleared: 0,
-                topped_out: false,
-                locked: false,
-            },
             bag_randomizer,
             position,
             tetromino,
             lines_cleared: 0,
+            topped_out: false,
         }
-    }
-
-    /// Column/row a new piece spawns at Position of horizontally centered, at the top of
-    /// the playfield (row `height`).
-    fn spawn_position(board: &Board) -> Position {
-        Position(((board.width - 1) / 2) as isize, board.height as isize)
     }
 
     pub fn show(&self) {
@@ -102,7 +92,7 @@ impl GameManager {
             .as_string_with_tetromino(&self.tetromino, &self.position)
     }
 
-    pub fn run(&mut self) -> Result<usize, ManagerError> {
+    pub fn auto_run(&mut self) -> Result<usize, ManagerError> {
         loop {
             // TODO input action
             let Ok(action) = self.rx.recv() else {
@@ -114,18 +104,12 @@ impl GameManager {
             }
 
             if action == TetrisAction::S {
-                // self.show_with_tetromino();
-                self.tx
-                    .send((self.to_board_state(), self.prev_outcome))
-                    .unwrap();
+                self.show_with_tetromino();
                 continue;
             }
 
-            let rst = self.step(action)?;
-            self.lines_cleared += rst.lines_cleared;
-            self.prev_outcome = rst;
-            self.prev_outcome.lines_cleared = self.lines_cleared;
-            if rst.topped_out {
+            let outcome = self.step(action)?;
+            if outcome.topped_out {
                 return Ok(self.lines_cleared);
             }
         }
@@ -137,47 +121,25 @@ impl GameManager {
     /// A coordinator can `step` several boards in lockstep and react to
     // `lines_cleared` / `topped_out` between frames.
     pub fn step(&mut self, action: TetrisAction) -> Result<StepOutcome, ManagerError> {
-        // if self.movement(action).is_none() {
-        //     for point in self.curr_tetromino.state().0.iter() {
-        //         if !self.board.insert(self.curr_pos + point.clone()).unwrap() {
-        //             // Game Over
-        //             return Ok(());
-        //         }
-        //     }
-        //     self.board.elimination();
-        //     self.bag_randomizer.next();
-        //     self.curr_tetromino = Tetromino::new(self.bag_randomizer.cur().clone());
-        //     self.curr_pos = Position(((self.board.width - 1) / 2) as isize, (self.board.height - 1) as isize);
-        //     self.time = 0;
-        //     continue;
-        // }
+        if self.topped_out {
+            return Err(ManagerError::MoveWhenToppedOut);
+        }
 
         // (2) Perform the action for this frame.
         // Soft (D) lowers gravity & cont;
         // Hard (H) moves piece to the floor and returns None.
         let soft_drop = action == TetrisAction::D;
         if self.movement(action).is_none() {
-            return self.lock_piece();
+            let result = self.lock_piece();
+            if let Ok(outcome) = result {
+                self.lines_cleared += outcome.lines_cleared;
+                self.topped_out = outcome.topped_out;
+            }
+            return result;
         }
 
         // (3) Advance gravity / lock delay.
         self.time += 1;
-
-        // if self.time % self.gravity == 0 {
-        //     // Move 1 step down
-        //     if self.movement(TetrisAction::D).is_none() {
-        //         for point in self.curr_tetromino.state().0.iter() {
-        //             if !self.board.insert(self.curr_pos + point.clone()).unwrap() {
-        //                 return Ok(());
-        //             }
-        //         }
-        //         self.board.elimination();
-        //         self.bag_randomizer.next();
-        //         self.curr_tetromino = Tetromino::new(self.bag_randomizer.cur().clone(), );
-        //         self.curr_pos = Position(((self.board.width - 1) / 2) as isize, (self.board.height - 1) as isize);
-        //         self.time = 0;
-        //     }
-        // }
 
         let effective_gravity = if soft_drop {
             self.gravity.saturating_sub(self.gravity_decrease).max(1)
@@ -191,10 +153,42 @@ impl GameManager {
             self.time = 0;
         } else if !can_down && self.time >= self.lock_delay {
             // The piece has rested on the ground for `lock_delay` frames.
-            return self.lock_piece();
+            let result = self.lock_piece();
+            if let Ok(outcome) = result {
+                self.lines_cleared += outcome.lines_cleared;
+                self.topped_out = outcome.topped_out;
+            }
+            return result;
         }
 
-        Ok(StepOutcome::default())
+        Ok(StepOutcome { lines_cleared: 0, topped_out: false, locked: false })
+    }
+
+    pub fn lines_cleared(&self) -> usize {
+        self.lines_cleared
+    }
+
+    pub fn board(&self) -> &Board {
+        &self.board
+    }
+
+    pub fn board_mut(&mut self) -> &mut Board {
+        &mut self.board
+    }
+
+    pub fn garbage_cause_topping_out(&mut self) {
+        self.topped_out = true
+    }
+
+    /// return (topped_out, time, tetromino, position)
+    pub fn status(&self) -> (bool, u64, Tetromino, Position) {
+        (self.topped_out, self.time, self.tetromino.clone(), self.position)
+    }
+
+    /// Column/row a new piece spawns at Position of horizontally centered, at the top of
+    /// the playfield (row `height`).
+    pub fn spawn_position(board: &Board) -> Position {
+        Position(((board.width - 1) / 2) as isize, board.height as isize)
     }
 
     /// True if the current piece can fall one more row without hitting the
@@ -352,22 +346,22 @@ impl GameManager {
         }
     }
 
-    pub fn to_board_state(&self) -> crate::bot::BoardState {
-        let mut grid = [[CellState::Empty; 10]; 20];
-        for r in 0..20.min(self.board.height) {
-            for c in 0..10.min(self.board.width) {
-                if !self.board.is_empty(&Position(c as isize, r as isize)) {
-                    grid[r][c] = CellState::Filled;
-                }
-            }
-        }
-        let tetromino = self.tetromino.ttype;
-        crate::bot::BoardState {
-            tetromino_row: self.position.1 as usize,
-            tetromino_col: self.position.0 as usize,
-            tetromino_rotation: self.tetromino.rotation as usize,
-            tetromino,
-            board: grid,
-        }
-    }
+    // pub fn to_board_state(&self) -> crate::bot_old::BoardState {
+    //     let mut grid = [[CellState::Empty; 10]; 20];
+    //     for r in 0..20.min(self.board.height) {
+    //         for c in 0..10.min(self.board.width) {
+    //             if !self.board.is_empty(&Position(c as isize, r as isize)) {
+    //                 grid[r][c] = CellState::Filled;
+    //             }
+    //         }
+    //     }
+    //     let tetromino = self.tetromino.ttype;
+    //     crate::bot_old::BoardState {
+    //         tetromino_row: self.position.1 as usize,
+    //         tetromino_col: self.position.0 as usize,
+    //         tetromino_rotation: self.tetromino.rotation as usize,
+    //         tetromino,
+    //         board: grid,
+    //     }
+    // }
 }

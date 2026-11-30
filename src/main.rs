@@ -6,9 +6,12 @@ use std::iter::zip;
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
 
-use p5_tetris::bot::BadBot;
-use p5_tetris::bot::GoodBot;
+use p5_tetris::bot::BadMultiBot;
+use p5_tetris::bot::MultiBot;
 use p5_tetris::bot::MultiPlayerBot;
+// use p5_tetris::bot_old::BadBot;
+// use p5_tetris::bot_old::GoodBot;
+// use p5_tetris::bot_old::MultiPlayerBot;
 use p5_tetris::multiplayer::MultiplayerManager;
 use p5_tetris::setting::SETTINGS;
 use p5_tetris::setting::set_resources_dir;
@@ -53,8 +56,8 @@ fn main() {
                 set_resources_dir(PathBuf::from(dir));
             }
             "--list-bots" => {
-                let goodbot = GoodBot::new(&resources.clone().unwrap());
-                let badbot = BadBot::new(&resources.unwrap());
+                let _goodbot = MultiBot::new(&resources.clone().unwrap());
+                let _badbot = BadMultiBot::new(&resources.unwrap());
                 println!("goodbot");
                 println!("badbot");
                 return;
@@ -138,7 +141,7 @@ fn single_player(input_path: &PathBuf) {
         board,
         bag_randomizer,
     );
-    let _ = manager.run();
+    let _ = manager.auto_run();
     manager.show_with_tetromino();
 }
 
@@ -169,8 +172,8 @@ fn multi_player(input_paths: &Vec<PathBuf>) {
 }
 
 fn simulate_multi_bots(mut goodbot_file: File, mut badbot_file: File, resources: PathBuf) {
-    let mut goodbot = GoodBot::new(&resources);
-    let mut badbot = BadBot::new(&resources);
+    let mut goodbot = MultiBot::new(&resources);
+    let mut badbot = BadMultiBot::new(&resources);
 
     let mut manager = MultiplayerManager::new(SETTINGS.seed);
 
@@ -178,6 +181,8 @@ fn simulate_multi_bots(mut goodbot_file: File, mut badbot_file: File, resources:
         let action1 = goodbot.get_move();
         let action2 = badbot.get_move();
         manager.tick(action1, action2);
+        goodbot.update_with(&[action1, action2]);
+        badbot.update_with(&[action2, action1]);
 
         goodbot_file
             .write_all(&[Into::<u8>::into(action1)])

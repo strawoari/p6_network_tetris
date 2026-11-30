@@ -1,18 +1,17 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::{sync::mpsc::channel, thread::spawn};
 
 use p5_tetris::{
     bag_randomizer::BagRandomizer,
     board::Board,
-    bot::{GoodBot, MultiPlayerBot, MyBot, SimulatorBot, SinglePlayerBot},
+    bot::{MultiBot, MultiPlayerBot, SingleBot, SinglePlayerBot},
     manager::GameManager,
     setting::SETTINGS,
     tetromino::TetrisAction,
 };
-use rand::random;
 
-pub type MySinglePlayerBot = MyBot;
-pub type MyMultiPlayerBot = GoodBot;
+pub type MySinglePlayerBot = SingleBot;
+pub type MyMultiPlayerBot = MultiBot;
 
 #[test]
 fn create_bot_and_get_any_action_test() {
@@ -75,38 +74,17 @@ fn can_clear_40_lines() {
 #[test]
 fn single_bot_test() {
     for _ in 0..20 {
-        let seed = random(); // random seed
-        let (tx, rx) = channel();
-        let (tx_outcome, rx_outcome) = channel();
-        let board = Board::new(10, 20);
-        let bag_randomizer = BagRandomizer::from_parts(SETTINGS.bag().into_iter(), seed);
-        let mut manager = GameManager::new(20, 10, 15, rx, tx_outcome, board, bag_randomizer);
-
-        let handle = spawn(move || manager.run());
-
-        let mut bot = SimulatorBot::new();
+        let mut bot = SingleBot::new(&Path::new("resources"));
 
         loop {
-            // The manager thread exits once the game tops out, after which the
-            // channel is disconnected; stop instead of panicking on send.
-            if tx.send(p5_tetris::tetromino::TetrisAction::S).is_err() {
-                break;
-            }
-            let Ok(outcome) = rx_outcome.recv() else {
-                break;
-            };
-            // println!("{:?}", outcome.1);
+            let action = bot.get_move();
+            bot.update_with(action);
 
-            if outcome.1.topped_out {
-                break;
-            }
-            let action = bot.get_move(&outcome.0);
-            if tx.send(action).is_err() {
+            if bot.topped_out() {
                 break;
             }
         }
 
-        let lines_cleared = handle.join().unwrap().unwrap();
-        println!("Lines cleared: {}", lines_cleared);
+        println!("Lines cleared: {}", bot.lines_cleared());
     }
 }

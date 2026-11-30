@@ -18,6 +18,7 @@ pub static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
 });
 
 // Read settings from json files
+#[derive(Debug, Clone)]
 pub struct Settings {
     pub width: usize,
     pub height: usize,
