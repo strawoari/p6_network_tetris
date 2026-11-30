@@ -65,22 +65,19 @@ fn main() {
             "--trace-bot-run" => {
                 for _ in 0..4 {
                     match args.next().expect("missing bot name").as_str() {
-                        "--p1" => {
-                            match args.next().expect("missing p1").as_str() {
-                                "good-bot" => is_p1_good = true,
-                                "bad-bot" => is_p1_good = false,
-                                _ => panic!()
-                            }
-                        }
-                        "--p2" => {
-                            match args.next().expect("missing p1").as_str() {
-                                "good-bot" => is_p1_good = false,
-                                "bad-bot" => is_p1_good = true,
-                                _ => panic!()
-                            }
-                        }
+                        "--p1" => match args.next().expect("missing p1").as_str() {
+                            "good-bot" => is_p1_good = true,
+                            "bad-bot" => is_p1_good = false,
+                            _ => panic!(),
+                        },
+                        "--p2" => match args.next().expect("missing p1").as_str() {
+                            "good-bot" => is_p1_good = false,
+                            "bad-bot" => is_p1_good = true,
+                            _ => panic!(),
+                        },
                         "--o1" => {
-                            path_1 = Some(PathBuf::from(args.next().expect("missing good bot path")))
+                            path_1 =
+                                Some(PathBuf::from(args.next().expect("missing good bot path")))
                         }
                         "--o2" => {
                             path_2 = Some(PathBuf::from(args.next().expect("missing bad bot path")))
@@ -118,7 +115,6 @@ fn main() {
 
 fn single_player(input_path: &PathBuf) {
     let (tx, rx) = channel::<TetrisAction>();
-    let (tx_outcome, _rx_outcome) = channel();
 
     let content = fs::read_to_string(&input_path).expect("error reading file ");
     for c in content.chars().filter(|c| !c.is_ascii_whitespace()) {
@@ -137,7 +133,6 @@ fn single_player(input_path: &PathBuf) {
         SETTINGS.gravity_decrease,
         SETTINGS.lock_delay,
         rx,
-        tx_outcome,
         board,
         bag_randomizer,
     );

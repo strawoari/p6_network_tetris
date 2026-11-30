@@ -14,7 +14,7 @@ use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState};
 
 pub enum SimulatorError {
     CannotFinishPlan,
-    ManagerError
+    ManagerError,
 }
 
 /// A light-weight GameManager
@@ -90,8 +90,7 @@ impl<'a> Simulator<'a> {
         for r in (0..self.board.0.height).rev() {
             for c in 0..self.board.0.width {
                 let pos = Position(r as isize, c as isize);
-                if cells.contains(&pos) || !self.board.is_empty(&pos)
-                {
+                if cells.contains(&pos) || !self.board.is_empty(&pos) {
                     print!("o")
                 }
             }
@@ -99,15 +98,7 @@ impl<'a> Simulator<'a> {
         }
     }
 
-    /// Advances the game by exactly one frame for the given action and return report.
-    //  For accomodating Multiplayer!
-    /// A coordinator can `step` several boards in lockstep and react to
-    // `lines_cleared` / `topped_out` between frames.
     pub fn step(&mut self, action: TetrisAction) -> Result<StepOutcome, SimulatorError> {
-        // (2) Perform the action for this frame.
-        // Soft (D) lowers gravity & cont;
-        // Hard (H) moves piece to the floor and returns None.
-        let soft_drop = action == TetrisAction::D;
         // simulator.rs -> Simulator::step
         let soft_drop = action == TetrisAction::D;
         match self.movement(action) {
@@ -122,7 +113,6 @@ impl<'a> Simulator<'a> {
             Some(true) => {}
         }
 
-        // (3) Advance gravity / lock delay.
         self.time += 1;
 
         let effective_gravity = if soft_drop {
@@ -143,7 +133,11 @@ impl<'a> Simulator<'a> {
             return Ok(result);
         }
 
-        Ok(StepOutcome { lines_cleared: 0, topped_out: false, locked: false })
+        Ok(StepOutcome {
+            lines_cleared: 0,
+            topped_out: false,
+            locked: false,
+        })
     }
 
     /// True if the current piece can fall one more row without hitting the
@@ -198,17 +192,13 @@ impl<'a> Simulator<'a> {
     pub fn movement(&mut self, action: TetrisAction) -> Option<bool> {
         match action {
             TetrisAction::C => {
-                let offsets_start = SETTINGS.wall_kick(
-                    &self.tetromino.ttype,
-                    &self.tetromino.rotation,
-                );
-                let offsets_end = SETTINGS.wall_kick(
-                    &self.tetromino.ttype,
-                    &self.tetromino.rotation.clockwise(),
-                );
+                let offsets_start =
+                    SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation);
+                let offsets_end =
+                    SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation.clockwise());
 
-                let offsets = zip(offsets_start, offsets_end)
-                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
+                let offsets =
+                    zip(offsets_start, offsets_end).map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
 
                 for offset in offsets {
                     let Ok(new_state) = self.tetromino.peek_rotate(action) else {
@@ -223,17 +213,15 @@ impl<'a> Simulator<'a> {
                 Some(false)
             }
             TetrisAction::W => {
-                let offsets_start = SETTINGS.wall_kick(
-                    &self.tetromino.ttype,
-                    &self.tetromino.rotation,
-                );
+                let offsets_start =
+                    SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation);
                 let offsets_end = SETTINGS.wall_kick(
                     &self.tetromino.ttype,
                     &self.tetromino.rotation.counter_clockwise(),
                 );
 
-                let offsets = zip(offsets_start, offsets_end)
-                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
+                let offsets =
+                    zip(offsets_start, offsets_end).map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
 
                 for offset in offsets {
                     let Ok(new_state) = self.tetromino.peek_rotate(action) else {
