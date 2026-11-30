@@ -98,7 +98,7 @@ impl Into<u8> for TetrisAction {
 }
 
 #[repr(u8)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Rotation {
     Origin = 0,
     Right = 1,

@@ -6,7 +6,7 @@ use rand_xoshiro::Xoshiro128PlusPlus;
 
 use crate::bag_randomizer::BagRandomizer;
 use crate::board::Board;
-use crate::bot::{BoardState, GarbageLine};
+use crate::bot::GarbageLine;
 use crate::manager::GameManager;
 use crate::setting::SETTINGS;
 use crate::tetromino::TetrisAction;
@@ -61,8 +61,8 @@ impl Player {
     /// Add one garbage row to the bottom.
     // Return true if this pushed a cell to or above row `height` i.e. top out.
     fn apply_garbage_row(&mut self, hole_col: usize) -> bool {
-        self.game.board.add_garbage_row(hole_col);
-        self.game.board.is_topped_out()
+        self.game.board_mut().add_garbage_row(hole_col);
+        self.game.board().is_topped_out()
     }
 }
 
@@ -85,12 +85,12 @@ impl MultiplayerManager {
         (self.players[0].topped_out, self.players[1].topped_out)
     }
 
-    pub fn boards(&self) -> (BoardState, BoardState) {
-        (
-            self.players[0].game.to_board_state(),
-            self.players[1].game.to_board_state(),
-        )
-    }
+    // pub fn boards(&self) -> (crate::bot_old::BoardState, crate::bot_old::BoardState) {
+    //     (
+    //         self.players[0].game.to_board_state(),
+    //         self.players[1].game.to_board_state(),
+    //     )
+    // }
 
     /// Advances both boards by one frame and then resolves garbage.
     pub fn tick(&mut self, p1_action: TetrisAction, p2_action: TetrisAction) {
@@ -189,7 +189,7 @@ impl MultiplayerManager {
         if player.topped_out {
             return;
         }
-        let width = player.game.board.width;
+        let width = player.game.board().width;
         loop {
             let ready = player
                 .garbage_queue
@@ -204,6 +204,7 @@ impl MultiplayerManager {
             for _ in 0..block.num_rows_to_create {
                 if player.apply_garbage_row(hole_col) {
                     player.topped_out = true;
+                    player.game.garbage_cause_topping_out();
                     return;
                 }
             }

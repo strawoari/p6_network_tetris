@@ -1,5 +1,5 @@
 use crate::{
-    board::{Board, CellState}, manager::ManagerError, tetromino::{Position, Tetromino},
+    board::{Board, CellState}, manager::ManagerError, tetromino::Position,
 };
 
 #[derive(Debug, Clone)]

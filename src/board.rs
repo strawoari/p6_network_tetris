@@ -93,6 +93,9 @@ impl Board {
     }
 
     fn get_mut(&mut self, position: Position) -> Option<&mut CellState> {
+        if position.0 < 0 || position.1 < 0 {
+            return None;
+        }
         let Some(row) = self.grid.get_mut(position.1 as usize) else {
             return None;
         };

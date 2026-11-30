@@ -1,15 +1,20 @@
 use std::iter::zip;
 
-use crate::board::{Board, CellState};
+use crate::board::Board;
 use crate::board_light::BoardLight;
 use crate::manager::{ManagerError, StepOutcome};
 use crate::setting::SETTINGS;
 use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState};
 
-pub struct SimulationResult {
-    tetromino: Tetromino,
-    position: Position,
-    last_step_outcome: Option<StepOutcome>,
+// pub struct SimulationResult {
+//     tetromino: Tetromino,
+//     position: Position,
+//     last_step_outcome: Option<StepOutcome>,
+// }
+
+pub enum SimulatorError {
+    CannotFinishPlan,
+    ManagerError
 }
 
 /// A light-weight GameManager
@@ -45,9 +50,8 @@ impl<'a> Simulator<'a> {
     }
 
     /// return None if cannot finish all actions (except for soft/hard drop)
-    /// return Some(SimulationResult) otherwise
-    pub fn simulate(&mut self) -> Option<SimulationResult> {
-        let mut last_step_outcome = None;
+    /// return Some((Tetromino, Position)) otherwise
+    pub fn simulate(&mut self) -> Option<(Tetromino, Position)> {
         for action in self.actions {
             if action == &TetrisAction::Q {
                 panic!("Should not pass TetrisAction::Q into simulator.")
@@ -62,14 +66,16 @@ impl<'a> Simulator<'a> {
                 return None;
             };
 
-            last_step_outcome = Some(step_result);
+            if step_result.topped_out {
+                return None;
+            }
+
+            if step_result.locked {
+                break;
+            }
         }
 
-        Some(SimulationResult {
-            tetromino: self.tetromino.clone(),
-            position: self.position,
-            last_step_outcome,
-        })
+        Some((self.tetromino.clone(), self.position))
     }
 
     /// For debugging
@@ -97,13 +103,23 @@ impl<'a> Simulator<'a> {
     //  For accomodating Multiplayer!
     /// A coordinator can `step` several boards in lockstep and react to
     // `lines_cleared` / `topped_out` between frames.
-    pub fn step(&mut self, action: TetrisAction) -> Result<StepOutcome, ManagerError> {
+    pub fn step(&mut self, action: TetrisAction) -> Result<StepOutcome, SimulatorError> {
         // (2) Perform the action for this frame.
         // Soft (D) lowers gravity & cont;
         // Hard (H) moves piece to the floor and returns None.
         let soft_drop = action == TetrisAction::D;
-        if self.movement(action).is_none() {
-            return self.simulate_lock_piece();
+        // simulator.rs -> Simulator::step
+        let soft_drop = action == TetrisAction::D;
+        match self.movement(action) {
+            None => {
+                return self
+                    .simulate_lock_piece()
+                    .map_err(|_| SimulatorError::ManagerError);
+            }
+            Some(false) => {
+                return Err(SimulatorError::CannotFinishPlan);
+            }
+            Some(true) => {}
         }
 
         // (3) Advance gravity / lock delay.
@@ -121,10 +137,13 @@ impl<'a> Simulator<'a> {
             self.time = 0;
         } else if !can_down && self.time >= self.lock_delay {
             // The piece has rested on the ground for `lock_delay` frames.
-            return self.simulate_lock_piece();
+            let Ok(result) = self.simulate_lock_piece() else {
+                return Err(SimulatorError::ManagerError);
+            };
+            return Ok(result);
         }
 
-        Ok(StepOutcome::default())
+        Ok(StepOutcome { lines_cleared: 0, topped_out: false, locked: false })
     }
 
     /// True if the current piece can fall one more row without hitting the
