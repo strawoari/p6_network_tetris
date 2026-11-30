@@ -1,8 +1,6 @@
 use std::path::PathBuf;
 
-use p5_tetris::bot::{
-    MultiBot, MultiPlayerBot, SingleBot, SinglePlayerBot, TetrominoType,
-};
+use p5_tetris::bot::{MultiBot, MultiPlayerBot, SingleBot, SinglePlayerBot};
 
 pub type MySinglePlayerBot = SingleBot;
 pub type MyMultiPlayerBot = MultiBot;

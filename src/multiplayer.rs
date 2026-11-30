@@ -37,7 +37,6 @@ impl Player {
     pub fn new(seed: [u8; 16]) -> Self {
         // To satisfy `GameManager::new`.
         let (_tx, rx) = channel::<TetrisAction>();
-        let (tx_outcome, _rx_outcome) = channel();
         let board = Board::new(SETTINGS.width, SETTINGS.height);
         let bag = SETTINGS.bag();
         let bag_randomizer = BagRandomizer::from_parts(bag.into_iter(), seed);
@@ -46,7 +45,6 @@ impl Player {
             SETTINGS.gravity_decrease,
             SETTINGS.lock_delay,
             rx,
-            tx_outcome,
             board,
             bag_randomizer,
         );

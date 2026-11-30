@@ -1,7 +1,7 @@
 use std::iter::zip;
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Receiver;
 
-use crate::board::{Board, CellState};
+use crate::board::Board;
 use crate::setting::SETTINGS;
 use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState, TetrominoType};
 
@@ -30,7 +30,6 @@ pub struct StepOutcome {
 
 pub struct GameManager {
     rx: Receiver<TetrisAction>,
-    tx: Sender<StepOutcome>,
     /// Frames elapsed since the current piece was last forced down by gravity.
     time: u64,
     gravity: u64,
@@ -52,7 +51,6 @@ impl GameManager {
         gravity_decrease: u64,
         lock_delay: u64,
         rx: Receiver<TetrisAction>,
-        tx: Sender<StepOutcome>,
         board: Board,
         mut bag_randomizer: BagRandomizer<TetrominoType>,
     ) -> Self {
@@ -63,7 +61,6 @@ impl GameManager {
 
         Self {
             rx,
-            tx,
             time: 0,
             gravity,
             gravity_decrease,
@@ -117,7 +114,7 @@ impl GameManager {
     }
 
     /// Advances the game by exactly one frame for the given action and return report.
-    //  For accomodating Multiplayer!
+    //  For accommodating Multiplayer!
     /// A coordinator can `step` several boards in lockstep and react to
     // `lines_cleared` / `topped_out` between frames.
     pub fn step(&mut self, action: TetrisAction) -> Result<StepOutcome, ManagerError> {
@@ -161,7 +158,11 @@ impl GameManager {
             return result;
         }
 
-        Ok(StepOutcome { lines_cleared: 0, topped_out: false, locked: false })
+        Ok(StepOutcome {
+            lines_cleared: 0,
+            topped_out: false,
+            locked: false,
+        })
     }
 
     pub fn lines_cleared(&self) -> usize {
@@ -182,7 +183,12 @@ impl GameManager {
 
     /// return (topped_out, time, tetromino, position)
     pub fn status(&self) -> (bool, u64, Tetromino, Position) {
-        (self.topped_out, self.time, self.tetromino.clone(), self.position)
+        (
+            self.topped_out,
+            self.time,
+            self.tetromino.clone(),
+            self.position,
+        )
     }
 
     /// Column/row a new piece spawns at Position of horizontally centered, at the top of
@@ -260,17 +266,13 @@ impl GameManager {
     pub fn movement(&mut self, action: TetrisAction) -> Option<bool> {
         match action {
             TetrisAction::C => {
-                let offsets_start = SETTINGS.wall_kick(
-                    &self.tetromino.ttype,
-                    &self.tetromino.rotation,
-                );
-                let offsets_end = SETTINGS.wall_kick(
-                    &self.tetromino.ttype,
-                    &self.tetromino.rotation.clockwise(),
-                );
+                let offsets_start =
+                    SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation);
+                let offsets_end =
+                    SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation.clockwise());
 
-                let offsets = zip(offsets_start, offsets_end)
-                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
+                let offsets =
+                    zip(offsets_start, offsets_end).map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
 
                 for offset in offsets {
                     let Ok(new_state) = self.tetromino.peek_rotate(action) else {
@@ -285,17 +287,15 @@ impl GameManager {
                 Some(false)
             }
             TetrisAction::W => {
-                let offsets_start = SETTINGS.wall_kick(
-                    &self.tetromino.ttype,
-                    &self.tetromino.rotation,
-                );
+                let offsets_start =
+                    SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation);
                 let offsets_end = SETTINGS.wall_kick(
                     &self.tetromino.ttype,
                     &self.tetromino.rotation.counter_clockwise(),
                 );
 
-                let offsets = zip(offsets_start, offsets_end)
-                    .map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
+                let offsets =
+                    zip(offsets_start, offsets_end).map(|(&s, &e)| Position(s.0 - e.0, s.1 - e.1));
 
                 for offset in offsets {
                     let Ok(new_state) = self.tetromino.peek_rotate(action) else {

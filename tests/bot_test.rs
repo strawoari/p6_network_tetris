@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::{sync::mpsc::channel, thread::spawn};
+use std::sync::mpsc::channel;
 
 use p5_tetris::{
     bag_randomizer::BagRandomizer,
@@ -38,7 +38,6 @@ fn can_clear_40_lines() {
     // It starts from the same config/seed as the bot's internal game, so the two
     // stay in lock-step and this manager can count the lines the bot clears.
     let (_tx, rx) = channel::<TetrisAction>();
-    let (tx_outcome, _rx_outcome) = channel();
     let board = Board::new(SETTINGS.width, SETTINGS.height);
     let bag_randomizer = BagRandomizer::from_parts(SETTINGS.bag().into_iter(), SETTINGS.seed);
     let mut manager = GameManager::new(
@@ -46,7 +45,6 @@ fn can_clear_40_lines() {
         SETTINGS.gravity_decrease,
         SETTINGS.lock_delay,
         rx,
-        tx_outcome,
         board,
         bag_randomizer,
     );
@@ -68,7 +66,11 @@ fn can_clear_40_lines() {
     }
 
     println!("Lines cleared: {}", lines_cleared);
-    assert!(lines_cleared >= 40, "bot only cleared {} lines", lines_cleared);
+    assert!(
+        lines_cleared >= 40,
+        "bot only cleared {} lines",
+        lines_cleared
+    );
 }
 
 #[test]

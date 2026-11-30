@@ -92,7 +92,7 @@ impl Into<u8> for TetrisAction {
             TetrisAction::D => b'D',
             TetrisAction::H => b'H',
             TetrisAction::E => b'E',
-            _ => panic!()
+            _ => panic!(),
         }
     }
 }
