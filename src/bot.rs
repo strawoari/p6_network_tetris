@@ -5,7 +5,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
 
 use crate::bag_randomizer::BagRandomizer;
-use crate::board::{Board, SPAWN_BUFFER};
+use crate::board::Board;
 use crate::manager::GameManager;
 use crate::multiplayer::MultiplayerManager;
 use crate::setting::Settings;
@@ -13,6 +13,7 @@ use crate::simulator::Simulator;
 use crate::tetromino::{Position, Rotation, Tetromino};
 
 const NUM_WORKERS: usize = 8;
+const COL_BUFFER: usize = 4;
 const ROT_PLANS: [&[TetrisAction]; 4] = [
     &[],
     &[TetrisAction::C],
@@ -57,7 +58,7 @@ impl Worker {
             let mut best: Option<(usize, f64)> = None;
 
             for task_id in (self.id..tasks.total_num).step_by(NUM_WORKERS) {
-                let actions = Bot::actions_from_id(task_id, tasks.board.width);
+                let actions = Bot::actions_from_id(task_id, tasks.position.x);
                 let Some((tetromino, position)) = self.simulate(
                     &actions,
                     &tasks.board,
@@ -182,7 +183,7 @@ impl Bot {
     }
 
     fn search(&self, tasks: Tasks) -> Vec<TetrisAction> {
-        let width = tasks.board.width;
+        let x = tasks.position.x;
         let batch = Arc::new(tasks);
 
         // only send pointer to tasks
@@ -201,17 +202,17 @@ impl Bot {
             }
         }
 
-        Self::actions_from_id(best_task_id, width)
+        Self::actions_from_id(best_task_id, x)
     }
 
     fn total_tasks(&self) -> usize {
         // Add 2 cols left and right
-        4 * (self.settings.width + SPAWN_BUFFER)
+        4 * (self.settings.width + COL_BUFFER)
     }
 
-    fn actions_from_id(task_id: usize, width: usize) -> Vec<TetrisAction> {
+    fn actions_from_id(task_id: usize, x: isize) -> Vec<TetrisAction> {
         let rot_idx = task_id % 4;
-        let dx = (task_id / 4) as isize - ((width - 1) / 2) as isize;
+        let dx = (task_id / 4) as isize - x;
         Bot::build_plan(rot_idx, dx)
     }
 
@@ -261,7 +262,7 @@ impl Bot {
         for row in (0..height).rev() {
             let mut clear = true;
             for col in 0..width {
-                let pos = Position(col as isize, row as isize);
+                let pos = Position{ x: col as isize, y: row as isize };
                 let filled = !board.is_empty(&pos) || landed.contains(&pos);
                 if !filled {
                     clear = false;

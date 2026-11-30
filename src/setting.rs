@@ -93,10 +93,10 @@ impl Settings {
                                     .expect("states cannot be vec")
                                     .iter()
                                     .map(|pos| {
-                                        Position(
-                                            pos.as_array().unwrap()[0].as_i64().unwrap() as isize,
-                                            pos.as_array().unwrap()[1].as_i64().unwrap() as isize,
-                                        )
+                                        Position {
+                                            x: pos.as_array().unwrap()[0].as_i64().unwrap() as isize,
+                                            y: pos.as_array().unwrap()[1].as_i64().unwrap() as isize,
+                                        }
                                     })
                                     .collect(),
                             )
@@ -130,10 +130,10 @@ impl Settings {
                     .map(|row| {
                         row.iter()
                             .map(|pos| {
-                                Position(
-                                    pos.as_array().unwrap()[0].as_i64().unwrap() as isize,
-                                    pos.as_array().unwrap()[1].as_i64().unwrap() as isize,
-                                )
+                                Position {
+                                    x: pos.as_array().unwrap()[0].as_i64().unwrap() as isize,
+                                    y: pos.as_array().unwrap()[1].as_i64().unwrap() as isize,
+                                }
                             })
                             .collect::<Vec<Position>>()
                     })

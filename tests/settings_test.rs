@@ -7,10 +7,10 @@ use p5_tetris::{
 fn settings_states_test() {
     println!("States: {:#?}", SETTINGS.__states());
     let l_state_right = TetrominoState(vec![
-        Position(0, 1),
-        Position(0, 0),
-        Position(0, -1),
-        Position(1, -1),
+        Position{ x: 0, y: 1 },
+        Position{ x: 0, y: 0 },
+        Position{ x: 0, y: -1 },
+        Position{ x: 1, y: -1 },
     ]);
     assert_eq!(
         &l_state_right,
@@ -22,11 +22,11 @@ fn settings_states_test() {
 fn settings_wall_kicks_test() {
     println!("States: {:#?}", SETTINGS.__wall_kicks());
     let normal_wall_kick_right = vec![
-        Position(0, 0),
-        Position(1, 0),
-        Position(1, -1),
-        Position(0, 2),
-        Position(1, 2),
+        Position{ x: 0, y: 0 },
+        Position{ x: 1, y: 0 },
+        Position{ x: 1, y: -1},
+        Position{ x: 0, y: 2 },
+        Position{ x: 1, y: 2 },
     ];
     assert_eq!(
         &normal_wall_kick_right,

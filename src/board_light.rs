@@ -27,7 +27,7 @@ impl<'a> BoardLight<'a> {
     /// only becomes true after garbage shifts the stack too high.
     pub fn is_topped_out(&self, cells: &Vec<Position>) -> bool {
         for position in cells {
-            if position.1 >= self.0.height as isize {
+            if position.y >= self.0.height as isize {
                 return true;
             }
         }
@@ -39,7 +39,7 @@ impl<'a> BoardLight<'a> {
     // `Ok(true)` for normal Fill
     /// Error if the cell is off-grid or already occupied.
     pub fn simulate_insert(&mut self, position: Position) -> Result<bool, ManagerError> {
-        if position.1 >= self.0.height as isize {
+        if position.y >= self.0.height as isize {
             return Ok(false);
         }
 
