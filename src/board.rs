@@ -83,29 +83,29 @@ impl Board {
     }
 
     pub fn get(&self, position: &Position) -> Option<&CellState> {
-        if position.0 < 0 || position.1 < 0 {
+        if position.x < 0 || position.y < 0 {
             return None;
         }
-        let Some(row) = self.grid.get(position.1 as usize) else {
+        let Some(row) = self.grid.get(position.y as usize) else {
             return None;
         };
-        row.get(position.0 as usize)
+        row.get(position.x as usize)
     }
 
     fn get_mut(&mut self, position: Position) -> Option<&mut CellState> {
-        if position.0 < 0 || position.1 < 0 {
+        if position.x < 0 || position.y < 0 {
             return None;
         }
-        let Some(row) = self.grid.get_mut(position.1 as usize) else {
+        let Some(row) = self.grid.get_mut(position.y as usize) else {
             return None;
         };
-        row.get_mut(position.0 as usize)
+        row.get_mut(position.x as usize)
     }
 
     /// return true if it is a empty position
     /// return false if it is non-empty or the position doesn't exist
     pub fn is_empty(&self, position: &Position) -> bool {
-        if position.0 < 0 || position.1 < 0 {
+        if position.x < 0 || position.y < 0 {
             return false;
         }
         let Some(pos) = self.get(position) else {
@@ -154,7 +154,7 @@ impl Board {
     // `Ok(true)` for normal Fill
     /// Error if the cell is off-grid or already occupied.
     pub fn insert(&mut self, position: Position) -> Result<bool, ManagerError> {
-        if position.1 >= self.height as isize {
+        if position.y >= self.height as isize {
             return Ok(false);
         }
 

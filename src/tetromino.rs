@@ -145,19 +145,22 @@ impl Into<WallKick> for &str {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Position(pub isize, pub isize);
+pub struct Position {
+    pub x: isize, 
+    pub y: isize
+}
 
 impl Add<Self> for Position {
     type Output = Self;
     fn add(self, rhs: Self) -> Self::Output {
-        Position(self.0 + rhs.0, self.1 + rhs.1)
+        Position{ x: self.x + rhs.x, y: self.y + rhs.y }
     }
 }
 
 impl AddAssign for Position {
     fn add_assign(&mut self, rhs: Self) {
-        self.0 += rhs.0;
-        self.1 += rhs.1;
+        self.x += rhs.x;
+        self.y += rhs.y;
     }
 }
 

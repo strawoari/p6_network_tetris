@@ -33,7 +33,7 @@ fn age(mp: &mut MultiplayerManager, ticks: usize) {
 
 fn any_filled(mp: &MultiplayerManager, idx: usize) -> bool {
     let board = mp.players[idx].game.board();
-    (0..20).any(|r| (0..10).any(|c| !board.is_empty(&Position(c, r))))
+    (0..20).any(|r| (0..10).any(|c| !board.is_empty(&Position{ x: c, y: r })))
 }
 
 #[test]
@@ -95,10 +95,10 @@ fn ready_garbage_applies_with_a_shared_hole_column() {
     // Both rows are filled except for one shared hole column.
     let board = mp.players[0].game.board();
     let holes_row0: Vec<usize> = (0..SETTINGS.width)
-        .filter(|&c| board.is_empty(&Position(c as isize, 0)))
+        .filter(|&c| board.is_empty(&Position{ x: c as isize, y: 0 }))
         .collect();
     let holes_row1: Vec<usize> = (0..SETTINGS.width)
-        .filter(|&c| board.is_empty(&Position(c as isize, 1)))
+        .filter(|&c| board.is_empty(&Position { x: c as isize, y: 1 }))
         .collect();
     assert_eq!(holes_row0.len(), 1);
     assert_eq!(holes_row1.len(), 1);
