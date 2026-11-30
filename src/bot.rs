@@ -8,7 +8,7 @@ use crate::bag_randomizer::BagRandomizer;
 use crate::board::Board;
 use crate::manager::GameManager;
 use crate::multiplayer::MultiplayerManager;
-use crate::setting::Settings;
+use crate::setting::{Settings, set_resources_dir};
 use crate::simulator::Simulator;
 use crate::tetromino::{Position, Rotation, Tetromino};
 
@@ -212,7 +212,7 @@ impl Bot {
 
     fn actions_from_id(task_id: usize, x: isize) -> Vec<TetrisAction> {
         let rot_idx = task_id % 4;
-        let dx = (task_id / 4) as isize - x;
+        let dx = (task_id / 4) as isize - x - (COL_BUFFER / 2) as isize;
         Bot::build_plan(rot_idx, dx)
     }
 
@@ -323,6 +323,7 @@ impl SingleBot {
 impl SinglePlayerBot for SingleBot {
     fn new(config: &Path) -> Self {
         // Create manager
+        set_resources_dir(config.to_path_buf());
         let settings = Settings::new(config.to_path_buf());
 
         let (_action_tx, action_rx) = channel::<TetrisAction>();
@@ -390,6 +391,7 @@ pub struct MultiBot {
 impl MultiPlayerBot for MultiBot {
     fn new(config: &Path) -> Self {
         // Create manager
+        set_resources_dir(config.to_path_buf());
         let settings = Settings::new(config.to_path_buf());
         let manager = MultiplayerManager::new(settings.seed);
         // Create Bot
@@ -428,6 +430,7 @@ pub struct BadMultiBot {
 impl MultiPlayerBot for BadMultiBot {
     fn new(config: &Path) -> Self {
         // Create manager
+        set_resources_dir(config.to_path_buf());
         let settings = Settings::new(config.to_path_buf());
         let manager = MultiplayerManager::new(settings.seed);
 
