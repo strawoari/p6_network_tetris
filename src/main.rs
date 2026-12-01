@@ -6,7 +6,7 @@ use std::iter::zip;
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
 
-use p5_tetris::bot::BadMultiBot;
+use p5_tetris::bot::BadMultiBotHardDrop;
 use p5_tetris::bot::MultiBot;
 use p5_tetris::bot::MultiPlayerBot;
 // use p5_tetris::bot_old::BadBot;
@@ -57,7 +57,7 @@ fn main() {
             }
             "--list-bots" => {
                 let _goodbot = MultiBot::new(&resources.clone().unwrap());
-                let _badbot = BadMultiBot::new(&resources.unwrap());
+                let _badbot = BadMultiBotHardDrop::new(&resources.unwrap());
                 println!("goodbot");
                 println!("badbot");
                 return;
@@ -168,7 +168,7 @@ fn multi_player(input_paths: &Vec<PathBuf>) {
 
 fn simulate_multi_bots(mut goodbot_file: File, mut badbot_file: File, resources: PathBuf) {
     let mut goodbot = MultiBot::new(&resources);
-    let mut badbot = BadMultiBot::new(&resources);
+    let mut badbot = BadMultiBotHardDrop::new(&resources);
 
     let mut manager = MultiplayerManager::new(SETTINGS.seed);
 

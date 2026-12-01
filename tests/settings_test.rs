@@ -5,7 +5,7 @@ use p5_tetris::{
 
 #[test]
 fn settings_states_test() {
-    println!("States: {:#?}", SETTINGS.__states());
+    // println!("States: {:#?}", SETTINGS.__states());
     let l_state_right = TetrominoState(vec![
         Position{ x: 0, y: 1 },
         Position{ x: 0, y: 0 },
@@ -20,7 +20,7 @@ fn settings_states_test() {
 
 #[test]
 fn settings_wall_kicks_test() {
-    println!("States: {:#?}", SETTINGS.__wall_kicks());
+    // println!("States: {:#?}", SETTINGS.__wall_kicks());
     let normal_wall_kick_right = vec![
         Position{ x: 0, y: 0 },
         Position{ x: 1, y: 0 },
