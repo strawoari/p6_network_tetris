@@ -1,4 +1,4 @@
-use p5_tetris::{bag_randomizer::BagRandomizer, setting::SETTINGS};
+use p5_tetris::game::{bag_randomizer::BagRandomizer, setting::SETTINGS};
 
 #[test]
 fn bag_randomizer_test() {

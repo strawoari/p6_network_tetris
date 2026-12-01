@@ -1,10 +1,5 @@
-pub mod bag_randomizer;
-pub mod board;
-pub mod board_light;
 pub mod bot;
-// pub mod bot_old;
-pub mod manager;
-pub mod multiplayer;
-pub mod setting;
-pub mod simulator;
-pub mod tetromino;
+pub mod client;
+pub mod game;
+pub mod load_generator;
+pub mod server;
