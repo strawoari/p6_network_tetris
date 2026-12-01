@@ -4,12 +4,12 @@ use std::sync::mpsc::channel;
 use rand::{Rng, SeedableRng};
 use rand_xoshiro::Xoshiro128PlusPlus;
 
-use crate::bag_randomizer::BagRandomizer;
-use crate::board::Board;
-use crate::bot::GarbageLine;
-use crate::manager::GameManager;
-use crate::setting::SETTINGS;
-use crate::tetromino::TetrisAction;
+use crate::bot::bot::GarbageLine;
+use crate::game::bag_randomizer::BagRandomizer;
+use crate::game::board::Board;
+use crate::game::manager::GameManager;
+use crate::game::setting::SETTINGS;
+use crate::game::tetromino::TetrisAction;
 
 /// Config shared by both players
 // #[derive(Debug, Clone, Copy)]

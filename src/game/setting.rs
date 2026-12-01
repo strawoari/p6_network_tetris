@@ -1,6 +1,6 @@
 use std::{collections::HashMap, fs, path::PathBuf, sync::LazyLock, sync::OnceLock};
 
-use crate::tetromino::{Position, Rotation, TetrominoState, TetrominoType, WallKick};
+use crate::game::tetromino::{Position, Rotation, TetrominoState, TetrominoType, WallKick};
 
 static RESOURCES_DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -92,11 +92,9 @@ impl Settings {
                                     .as_array()
                                     .expect("states cannot be vec")
                                     .iter()
-                                    .map(|pos| {
-                                        Position {
-                                            x: pos.as_array().unwrap()[0].as_i64().unwrap() as isize,
-                                            y: pos.as_array().unwrap()[1].as_i64().unwrap() as isize,
-                                        }
+                                    .map(|pos| Position {
+                                        x: pos.as_array().unwrap()[0].as_i64().unwrap() as isize,
+                                        y: pos.as_array().unwrap()[1].as_i64().unwrap() as isize,
                                     })
                                     .collect(),
                             )
@@ -129,11 +127,9 @@ impl Settings {
                     .iter()
                     .map(|row| {
                         row.iter()
-                            .map(|pos| {
-                                Position {
-                                    x: pos.as_array().unwrap()[0].as_i64().unwrap() as isize,
-                                    y: pos.as_array().unwrap()[1].as_i64().unwrap() as isize,
-                                }
+                            .map(|pos| Position {
+                                x: pos.as_array().unwrap()[0].as_i64().unwrap() as isize,
+                                y: pos.as_array().unwrap()[1].as_i64().unwrap() as isize,
                             })
                             .collect::<Vec<Position>>()
                     })

@@ -1,6 +1,6 @@
 use std::ops::{Add, AddAssign};
 
-use crate::{manager::ManagerError, setting::SETTINGS};
+use crate::{game::manager::ManagerError, game::setting::SETTINGS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TetrominoType {
@@ -146,14 +146,17 @@ impl Into<WallKick> for &str {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Position {
-    pub x: isize, 
-    pub y: isize
+    pub x: isize,
+    pub y: isize,
 }
 
 impl Add<Self> for Position {
     type Output = Self;
     fn add(self, rhs: Self) -> Self::Output {
-        Position{ x: self.x + rhs.x, y: self.y + rhs.y }
+        Position {
+            x: self.x + rhs.x,
+            y: self.y + rhs.y,
+        }
     }
 }
 

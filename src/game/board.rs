@@ -1,8 +1,8 @@
 use std::fmt::{Display, Write};
 
 use crate::{
-    manager::ManagerError,
-    tetromino::{Position, Tetromino},
+    game::manager::ManagerError,
+    game::tetromino::{Position, Tetromino},
 };
 
 /// Number of extra rows above the playfield used as a spawn buffer.
