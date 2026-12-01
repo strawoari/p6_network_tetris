@@ -2,8 +2,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 use std::time::Instant;
 
-use p5_tetris::bot::bot::{BadMultiBotEmpty, MultiBot, MultiPlayerBot, SingleBot, SinglePlayerBot};
-use p5_tetris::game::{
+use p6_network_tetris::bot::bot::{
+    BadMultiBotEmpty, MultiBot, MultiPlayerBot, SingleBot, SinglePlayerBot,
+};
+use p6_network_tetris::game::{
     bag_randomizer::BagRandomizer, board::Board, manager::GameManager, setting::SETTINGS,
     tetromino::TetrisAction,
 };

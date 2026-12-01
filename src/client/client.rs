@@ -1,50 +1,69 @@
-use std::{io, sync::mpsc::{Receiver, Sender}};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
-use crate::{bot::bot::{MultiPlayerBot, TetrisAction}, server::server::ServerCmd};
+use tokio::net::TcpStream;
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
+
+use crate::bot::bot::{MultiBot, MultiPlayerBot, TetrisAction};
 
 pub enum ClientCmd {
     MatchMake,
-    Input(TetrisAction)
+    Input(TetrisAction),
 }
 
 enum ClientStatus {
     Pending,
     Running,
-    GameOver
+    GameOver,
 }
 
-pub struct GameResult(bool);
-
-struct GameConnection {
-    
+pub enum GameResult {
+    Win,
+    Lose,
 }
+
+struct GameConnection {}
+struct Leaderboard {}
 
 impl GameConnection {
     pub fn play<B: MultiPlayerBot>(self, bot: B) -> io::Result<GameResult> {
-
+        todo!();
     }
 }
 
 // Connection to server
-pub struct Client <B: MultiPlayerBot> {
+pub struct Client {
+    username: String,
     status: ClientStatus,
-    rx: Receiver<ServerCmd>,
-    tx: Sender<ClientCmd>,
-    bot: B,
+    ws_stream: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    bot: MultiBot,
 }
 
 impl Client {
-    // Some connection logic here...
+    /// Web socket. Demo: https://github.coecis.cornell.edu/cs4414-f26/demo-sse-ws
+    pub async fn register(server_addr: &str, username: &str) -> io::Result<Self> {
+        let mut addr = "ws://".to_string();
+        addr.push_str(server_addr);
+        let Ok((ws_stream, _response)) = connect_async(addr.as_str()).await else {
+            return Err(io::Error::from(io::ErrorKind::NotConnected));
+        };
 
-    pub fn register(server_addr: &str, username: &str) -> io::Result<Self> {
-        
+        let config = PathBuf::from("resources");
+        Ok(Self {
+            username: String::from(username),
+            status: ClientStatus::Pending,
+            ws_stream,
+            bot: MultiBot::new(Path::new(&config)),
+        })
     }
 
     pub fn matchmake(&mut self) -> io::Result<GameConnection> {
-
+        todo!();
     }
 
     pub fn leaderboard(&mut self) -> io::Result<Leaderboard> {
-
+        todo!();
     }
 }

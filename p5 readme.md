@@ -12,7 +12,7 @@
 - Fix part 2 setup to actually work with an autograder.
 
 2026-11-08:
-- Fix tests to match README and fix runt command to use p5_tetris as binary.
+- Fix tests to match README and fix runt command to use p6_network_tetris as binary.
 - Fix mistake in README in hard drop section, if any cell is above row 20, top
   out, not all
 
@@ -459,7 +459,7 @@ pub trait SinglePlayerBot {
 Now, add the following unit test to `tests.rs` in your `tests` directory where
 `SinglePlayerBot` is your bot struct implementing `Bot`. It should compile.
 ```rs
-use p5_tetris::bot::SinglePlayerBot;
+use p6_network_tetris::bot::SinglePlayerBot;
 
 pub type MySinglePlayerBot = /* TODO: Replace this comment with your bot! */;
 
@@ -664,7 +664,7 @@ pub trait MultiPlayerBot {
 
 And to facilitate grading, add the following to `tests.rs`
 ```rs
-use p5_tetris::bot::MultiPlayerBot;
+use p6_network_tetris::bot::MultiPlayerBot;
 
 pub type MyMultiPlayerBot = /* TODO: Replace this comment with your bot! */;
 
@@ -673,7 +673,7 @@ fn create_mut_bot_and_get_any_action_test() {
     let config_path: PathBuf = "resources".into();
     let mut bot = MyMultiPlayerBot::new(&config_path);
     let m = bot.get_move();
-    bot.update_with(&[m, p5_tetris::bot::TetrisAction::E]);
+    bot.update_with(&[m, p6_network_tetris::bot::TetrisAction::E]);
 }
 ```
 

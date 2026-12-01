@@ -6,13 +6,13 @@ use std::iter::zip;
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
 
-use p5_tetris::bot::bot::BadMultiBotHardDrop;
-use p5_tetris::bot::bot::MultiBot;
-use p5_tetris::bot::bot::MultiPlayerBot;
-use p5_tetris::game::multiplayer::MultiplayerManager;
-use p5_tetris::game::setting::SETTINGS;
-use p5_tetris::game::setting::set_resources_dir;
-use p5_tetris::game::{
+use p6_network_tetris::bot::bot::BadMultiBotHardDrop;
+use p6_network_tetris::bot::bot::MultiBot;
+use p6_network_tetris::bot::bot::MultiPlayerBot;
+use p6_network_tetris::game::multiplayer::MultiplayerManager;
+use p6_network_tetris::game::setting::SETTINGS;
+use p6_network_tetris::game::setting::set_resources_dir;
+use p6_network_tetris::game::{
     bag_randomizer::BagRandomizer,
     board::{Board, SPAWN_BUFFER},
     manager::GameManager,
