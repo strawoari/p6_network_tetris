@@ -1,4 +1,4 @@
-use p5_tetris::game::{
+use p6_network_tetris::game::{
     setting::SETTINGS,
     tetromino::{Position, Rotation, TetrominoState, TetrominoType},
 };

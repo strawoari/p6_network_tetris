@@ -1,6 +1,6 @@
 use std::sync::mpsc::channel;
 
-use p5_tetris::game::{
+use p6_network_tetris::game::{
     bag_randomizer::BagRandomizer, board::Board, manager::GameManager, setting::SETTINGS,
     tetromino::TetrisAction,
 };

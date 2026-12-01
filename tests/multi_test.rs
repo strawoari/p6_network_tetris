@@ -1,6 +1,6 @@
-use p5_tetris::game::multiplayer::MultiplayerManager;
-use p5_tetris::game::setting::SETTINGS;
-use p5_tetris::game::tetromino::{Position, TetrisAction};
+use p6_network_tetris::game::multiplayer::MultiplayerManager;
+use p6_network_tetris::game::setting::SETTINGS;
+use p6_network_tetris::game::tetromino::{Position, TetrisAction};
 
 /// Total garbage rows pending in a player's queue (summed across blocks).
 fn rows(mp: &MultiplayerManager, idx: usize) -> usize {

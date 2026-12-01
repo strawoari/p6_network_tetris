@@ -1,5 +1,5 @@
-use p5_tetris::game::manager::ManagerError;
-use p5_tetris::game::{board::Board, tetromino::Position};
+use p6_network_tetris::game::manager::ManagerError;
+use p6_network_tetris::game::{board::Board, tetromino::Position};
 
 #[test]
 fn test_board_print() {
