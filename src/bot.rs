@@ -434,12 +434,48 @@ impl MultiPlayerBot for MultiBot {
     }
 }
 
-/// The BAD multiplayer bot
-pub struct BadMultiBot {
+/// Bad multiplayer bot, always perform hard drop
+pub struct BadMultiBotHardDrop {
     manager: MultiplayerManager,
 }
 
-impl MultiPlayerBot for BadMultiBot {
+impl MultiPlayerBot for BadMultiBotHardDrop {
+    fn new(config: &Path) -> Self {
+        // Create manager
+        set_resources_dir(config.to_path_buf());
+        let settings = Settings::new(config.to_path_buf());
+        let manager = MultiplayerManager::new(settings.seed);
+
+        Self { manager }
+    }
+
+    fn get_move(&mut self) -> TetrisAction {
+        TetrisAction::H
+    }
+
+    fn update_with(&mut self, p_actions: &[TetrisAction]) {
+        self.manager.tick(p_actions[0], p_actions[1]);
+    }
+}
+
+impl BadMultiBotHardDrop {
+    pub fn topped_out(&self) -> [bool; 2] {
+        [self.manager.players[0].topped_out, 
+        self.manager.players[1].topped_out]
+    }
+
+    pub fn lines_cleared(&self) -> [usize; 2] {
+        [self.manager.players[0].game.lines_cleared(), 
+        self.manager.players[1].game.lines_cleared()]
+    }
+}
+
+/// Bad multiplayer bot, always perform empty
+pub struct BadMultiBotEmpty {
+    manager: MultiplayerManager,
+}
+
+impl MultiPlayerBot for BadMultiBotEmpty {
     fn new(config: &Path) -> Self {
         // Create manager
         set_resources_dir(config.to_path_buf());
@@ -458,7 +494,7 @@ impl MultiPlayerBot for BadMultiBot {
     }
 }
 
-impl BadMultiBot {
+impl BadMultiBotEmpty {
     pub fn topped_out(&self) -> [bool; 2] {
         [self.manager.players[0].topped_out, 
         self.manager.players[1].topped_out]
