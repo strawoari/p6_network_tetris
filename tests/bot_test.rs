@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 
+use p5_tetris::bot::BadMultiBot;
 use p5_tetris::{
     bag_randomizer::BagRandomizer,
     board::Board,
@@ -88,5 +89,32 @@ fn single_bot_test() {
         }
 
         println!("Lines cleared: {}", bot.lines_cleared());
+    }
+}
+
+#[test]
+fn multi_bot_test() {
+    for _ in 0..5 {
+        let config = Path::new("resources");
+        let mut goodbot = MultiBot::new(config);
+        let mut badbot = BadMultiBot::new(config);
+
+        loop {
+            let mut actions = [goodbot.get_move(), badbot.get_move()];
+            goodbot.update_with(&actions);
+            actions.reverse();
+            badbot.update_with(&actions);
+
+            if goodbot.topped_out().iter().any(|c| *c == true) 
+            || badbot.topped_out().iter().any(|c| *c == true) {
+                break;
+            }
+        }
+
+        assert!(goodbot.lines_cleared()[0] == badbot.lines_cleared()[1]);
+        assert!(goodbot.lines_cleared()[1] == badbot.lines_cleared()[0]);
+
+        println!("Good bot lines cleared: {}", goodbot.lines_cleared()[0]);
+        println!("Bad bot lines cleared: {}", badbot.lines_cleared()[0]);
     }
 }
