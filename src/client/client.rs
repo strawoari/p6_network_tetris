@@ -13,7 +13,8 @@ pub enum ClientCmd {
     Input(TetrisAction),
 }
 
-enum ClientStatus {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientStatus {
     Pending,
     Running,
     GameOver,
@@ -35,8 +36,8 @@ impl GameConnection {
 
 // Connection to server
 pub struct Client {
-    username: String,
-    status: ClientStatus,
+    pub(crate) username: String,
+    pub(crate) status: ClientStatus,
     ws_stream: WebSocketStream<MaybeTlsStream<TcpStream>>,
     bot: MultiBot,
 }
