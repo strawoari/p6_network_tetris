@@ -382,6 +382,18 @@ pub trait MultiPlayerBot {
     fn update_with(&mut self, p_actions: &[TetrisAction]);
 }
 
+impl MultiBot {
+    pub fn topped_out(&self) -> [bool; 2] {
+        [self.manager.players[0].topped_out, 
+        self.manager.players[1].topped_out]
+    }
+
+    pub fn lines_cleared(&self) -> [usize; 2] {
+        [self.manager.players[0].game.lines_cleared(), 
+        self.manager.players[1].game.lines_cleared()]
+    }
+}
+
 /// The GOOD multiplayer bot
 pub struct MultiBot {
     bot: Bot,
@@ -438,10 +450,22 @@ impl MultiPlayerBot for BadMultiBot {
     }
 
     fn get_move(&mut self) -> TetrisAction {
-        TetrisAction::H
+        TetrisAction::E
     }
 
     fn update_with(&mut self, p_actions: &[TetrisAction]) {
         self.manager.tick(p_actions[0], p_actions[1]);
+    }
+}
+
+impl BadMultiBot {
+    pub fn topped_out(&self) -> [bool; 2] {
+        [self.manager.players[0].topped_out, 
+        self.manager.players[1].topped_out]
+    }
+
+    pub fn lines_cleared(&self) -> [usize; 2] {
+        [self.manager.players[0].game.lines_cleared(), 
+        self.manager.players[1].game.lines_cleared()]
     }
 }
