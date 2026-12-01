@@ -16,7 +16,11 @@ const MAX_MESSAGES: usize = 3;
 const LOCAL_ADDR: &str = "127.0.0.1:1234";
 
 pub enum ServerCmd {
-    GameStart,
+    Queuing,
+    GameStart {
+        player: u32,
+        seed: usize
+    },
     GameOver(GameResult),
     Frame {
         frame: u32,

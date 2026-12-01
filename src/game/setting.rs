@@ -2,7 +2,7 @@ use std::{collections::HashMap, fs, path::PathBuf, sync::LazyLock, sync::OnceLoc
 
 use crate::game::tetromino::{Position, Rotation, TetrominoState, TetrominoType, WallKick};
 
-static RESOURCES_DIR: OnceLock<PathBuf> = OnceLock::new();
+pub static RESOURCES_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn set_resources_dir(dir: PathBuf) {
     let _ = RESOURCES_DIR.set(dir);
