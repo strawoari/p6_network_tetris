@@ -1,6 +1,6 @@
 use std::{fs, path::PathBuf, sync::mpsc::channel};
 
-use p5_tetris::{
+use p5_tetris::game::{
     bag_randomizer::BagRandomizer, board::Board, manager::GameManager, setting::SETTINGS,
     tetromino::TetrisAction,
 };

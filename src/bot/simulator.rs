@@ -1,10 +1,10 @@
 use std::iter::zip;
 
-use crate::board::Board;
-use crate::board_light::BoardLight;
-use crate::manager::{ManagerError, StepOutcome};
-use crate::setting::SETTINGS;
-use crate::tetromino::{Position, TetrisAction, Tetromino, TetrominoState};
+use crate::game::board::Board;
+use crate::game::board_light::BoardLight;
+use crate::game::manager::{ManagerError, StepOutcome};
+use crate::game::setting::SETTINGS;
+use crate::game::tetromino::{Position, TetrisAction, Tetromino, TetrominoState};
 
 // pub struct SimulationResult {
 //     tetromino: Tetromino,
@@ -89,7 +89,10 @@ impl<'a> Simulator<'a> {
 
         for r in (0..self.board.0.height).rev() {
             for c in 0..self.board.0.width {
-                let pos = Position { x: r as isize, y: c as isize };
+                let pos = Position {
+                    x: r as isize,
+                    y: c as isize,
+                };
                 if cells.contains(&pos) || !self.board.is_empty(&pos) {
                     print!("o")
                 }
@@ -123,7 +126,7 @@ impl<'a> Simulator<'a> {
 
         let can_down = self.can_move_down();
         if can_down && self.time >= effective_gravity {
-            self.position += Position{ x: 0, y: -1 };
+            self.position += Position { x: 0, y: -1 };
             self.time = 0;
         } else if !can_down && self.time >= self.lock_delay {
             // The piece has rested on the ground for `lock_delay` frames.
@@ -143,7 +146,7 @@ impl<'a> Simulator<'a> {
     /// True if the current piece can fall one more row without hitting the
     /// floor or a filled cell.
     fn can_move_down(&self) -> bool {
-        self.is_valid_state(self.tetromino.state(), Position{ x: 0, y: -1 })
+        self.is_valid_state(self.tetromino.state(), Position { x: 0, y: -1 })
     }
 
     /// Simulate lock piece, but don't modify board
@@ -197,9 +200,10 @@ impl<'a> Simulator<'a> {
                 let offsets_end =
                     SETTINGS.wall_kick(&self.tetromino.ttype, &self.tetromino.rotation.clockwise());
 
-                let offsets =
-                    zip(offsets_start, offsets_end)
-                    .map(|(&s, &e)| Position{ x: s.x - e.x, y: s.y - e.y });
+                let offsets = zip(offsets_start, offsets_end).map(|(&s, &e)| Position {
+                    x: s.x - e.x,
+                    y: s.y - e.y,
+                });
 
                 for offset in offsets {
                     let Ok(new_state) = self.tetromino.peek_rotate(action) else {
@@ -221,9 +225,10 @@ impl<'a> Simulator<'a> {
                     &self.tetromino.rotation.counter_clockwise(),
                 );
 
-                let offsets =
-                    zip(offsets_start, offsets_end)
-                    .map(|(&s, &e)| Position{ x: s.x - e.x, y: s.y - e.y });
+                let offsets = zip(offsets_start, offsets_end).map(|(&s, &e)| Position {
+                    x: s.x - e.x,
+                    y: s.y - e.y,
+                });
 
                 for offset in offsets {
                     let Ok(new_state) = self.tetromino.peek_rotate(action) else {
@@ -244,7 +249,7 @@ impl<'a> Simulator<'a> {
                 Some(true)
             }
             TetrisAction::L => {
-                let offset = Position{ x: -1, y: 0 };
+                let offset = Position { x: -1, y: 0 };
                 if self.is_valid_state(&self.tetromino.state(), offset) {
                     self.position += offset;
                     return Some(true);
@@ -252,7 +257,7 @@ impl<'a> Simulator<'a> {
                 Some(false)
             }
             TetrisAction::R => {
-                let offset = Position{ x: 1, y: 0 };
+                let offset = Position { x: 1, y: 0 };
 
                 if self.is_valid_state(&self.tetromino.state(), offset) {
                     self.position += offset;
@@ -262,11 +267,11 @@ impl<'a> Simulator<'a> {
             }
             TetrisAction::E => Some(true),
             TetrisAction::H => {
-                let mut offset = Position{ x: 0, y: -1 };
+                let mut offset = Position { x: 0, y: -1 };
                 while self.is_valid_state(&self.tetromino.state(), offset) {
-                    offset += Position{ x: 0, y: -1 };
+                    offset += Position { x: 0, y: -1 };
                 }
-                self.position += offset + Position{ x: 0, y: 1 };
+                self.position += offset + Position { x: 0, y: 1 };
                 None
             }
             // obsolete

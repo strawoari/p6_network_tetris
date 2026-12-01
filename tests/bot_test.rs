@@ -2,13 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 use std::time::Instant;
 
-use p5_tetris::bot::BadMultiBotEmpty;
-use p5_tetris::{
-    bag_randomizer::BagRandomizer,
-    board::Board,
-    bot::{MultiBot, MultiPlayerBot, SingleBot, SinglePlayerBot},
-    manager::GameManager,
-    setting::SETTINGS,
+use p5_tetris::bot::bot::{BadMultiBotEmpty, MultiBot, MultiPlayerBot, SingleBot, SinglePlayerBot};
+use p5_tetris::game::{
+    bag_randomizer::BagRandomizer, board::Board, manager::GameManager, setting::SETTINGS,
     tetromino::TetrisAction,
 };
 
@@ -28,7 +24,7 @@ fn create_mut_bot_and_get_any_action_test() {
     let config_path: PathBuf = "resources".into();
     let mut bot = MyMultiPlayerBot::new(&config_path);
     let m = bot.get_move();
-    bot.update_with(&[m, p5_tetris::bot::TetrisAction::E]);
+    bot.update_with(&[m, TetrisAction::E]);
 }
 
 #[test]
@@ -95,8 +91,12 @@ fn single_bot_test() {
 
         println!("Lines cleared: {}", bot.lines_cleared());
         let duration = start.elapsed().as_secs_f32();
-        println!("  Perform {} moves in {} s. That is {} moves per second.", 
-                moves, duration, (moves as f32 / duration));
+        println!(
+            "  Perform {} moves in {} s. That is {} moves per second.",
+            moves,
+            duration,
+            (moves as f32 / duration)
+        );
     }
 }
 
@@ -118,8 +118,9 @@ fn multi_bot_test() {
 
             moves += 1;
 
-            if goodbot.topped_out().iter().any(|c| *c == true) 
-            || badbot.topped_out().iter().any(|c| *c == true) {
+            if goodbot.topped_out().iter().any(|c| *c == true)
+                || badbot.topped_out().iter().any(|c| *c == true)
+            {
                 break;
             }
         }
@@ -132,7 +133,11 @@ fn multi_bot_test() {
         println!("Good bot lines cleared: {}", goodbot.lines_cleared()[0]);
         println!("Bad bot lines cleared: {}", badbot.lines_cleared()[0]);
         let duration = start.elapsed().as_secs_f32();
-        println!("  Perform {} moves in {} s. That is {} moves per second.", 
-                moves, duration, (moves as f32 / duration));
+        println!(
+            "  Perform {} moves in {} s. That is {} moves per second.",
+            moves,
+            duration,
+            (moves as f32 / duration)
+        );
     }
 }
