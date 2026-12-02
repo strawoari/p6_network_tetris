@@ -1,6 +1,6 @@
-use std::ops::{Add, AddAssign};
+use std::{fmt::Display, ops::{Add, AddAssign}};
 
-use crate::{game::manager::ManagerError, game::setting::SETTINGS};
+use crate::{game::{manager::ManagerError, setting::SETTINGS}, server::protocol::ProtocolError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TetrominoType {
@@ -66,6 +66,23 @@ impl Into<TetrisAction> for &u8 {
     }
 }
 
+impl TryInto<TetrisAction> for &str {
+    type Error = ProtocolError;
+    fn try_into(self) -> Result<TetrisAction, Self::Error> {
+        match self {
+            "c" => Ok(TetrisAction::C),
+            "w" => Ok(TetrisAction::W),
+            "l" => Ok(TetrisAction::L),
+            "r" => Ok(TetrisAction::R),
+            "d" => Ok(TetrisAction::D),
+            "h" => Ok(TetrisAction::H),
+            "e" => Ok(TetrisAction::E),
+            "q" => Ok(TetrisAction::Q),
+            _ => Err(ProtocolError::ParseTetrisActionError),
+        }
+    }
+}
+
 impl Into<TetrisAction> for char {
     fn into(self) -> TetrisAction {
         match self.to_ascii_lowercase() {
@@ -92,6 +109,21 @@ impl Into<u8> for TetrisAction {
             TetrisAction::D => b'D',
             TetrisAction::H => b'H',
             TetrisAction::E => b'E',
+            _ => panic!(),
+        }
+    }
+}
+
+impl Display for TetrisAction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TetrisAction::C => write!(f, "C"),
+            TetrisAction::W => write!(f, "W"),
+            TetrisAction::L => write!(f, "L"),
+            TetrisAction::R => write!(f, "R"),
+            TetrisAction::D => write!(f, "D"),
+            TetrisAction::H => write!(f, "H"),
+            TetrisAction::E => write!(f, "E"),
             _ => panic!(),
         }
     }
