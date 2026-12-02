@@ -37,7 +37,9 @@ impl MatchmakingQueue {
     /// Return None if fewer than two clients can be paired.
     pub fn try_pair(&mut self, seed: [u8; 16]) -> Option<Match> {
         let (i, j) = first_pending_pair(self.0.len(), |index| {
-            self.0.get(index).is_some_and(|client| client.status == ClientStatus::Pending)
+            self.0
+                .get(index)
+                .is_some_and(|client| client.status == ClientStatus::Pending)
         })?;
 
         // Remove the later entry first so that `i` stays valid.
@@ -52,7 +54,10 @@ impl MatchmakingQueue {
     }
 }
 
-pub fn first_pending_pair(len: usize, is_pending: impl Fn(usize) -> bool) -> Option<(usize, usize)> {
+pub fn first_pending_pair(
+    len: usize,
+    is_pending: impl Fn(usize) -> bool,
+) -> Option<(usize, usize)> {
     let mut first = None;
     for index in 0..len {
         if !is_pending(index) {

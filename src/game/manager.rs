@@ -1,11 +1,12 @@
 use std::iter::zip;
+use std::path::Path;
 use std::sync::mpsc::Receiver;
 
 use crate::game::board::Board;
-use crate::game::setting::SETTINGS;
+use crate::game::setting::{SETTINGS, Settings};
 use crate::game::tetromino::{Position, TetrisAction, Tetromino, TetrominoState, TetrominoType};
 
-use crate::game::bag_randomizer::BagRandomizer;
+use crate::game::bag_randomizer::{self, BagRandomizer};
 
 #[derive(Debug, PartialEq)]
 pub enum ManagerError {
