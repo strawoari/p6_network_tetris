@@ -81,7 +81,8 @@ impl<'a> GameConnection<'a> {
                     let cmd = GameConnection::parse(txt).unwrap();
                     let response = self.step(cmd, &mut bot);
                     if let Some(response) = response {
-                        let msg = Message::Text(response.to_string().into());
+                        // don't forget converting to upper case
+                        let msg = Message::Text(response.to_string().to_ascii_uppercase().into());
                         self.ws_stream.send(msg);
                     }
                 }
@@ -125,9 +126,10 @@ impl<'a> GameConnection<'a> {
             },
             ServerCmd::GameOver(result) => {
                 match result {
-                    GameResult::Win => println!("win!"),
-                    GameResult::Lose => println!("lose")
+                    GameResult::Win => println!("Win!"),
+                    GameResult::Lose => println!("Lose")
                 };
+                self.status = ClientStatus::GameOver;
                 None
             }
         }
