@@ -8,19 +8,54 @@ use tokio_tungstenite::{
 };
 
 use crate::{
-    bot::bot::{MultiPlayerBot, TetrisAction}, server::{matchmaking::Match, server::ServerCmd},
+    bot::bot::{MultiPlayerBot, TetrisAction}, server::{matchmaking::Match, protocol::ProtocolError, server::ServerCmd},
 };
 
 pub enum ClientCmd {
+    Leaderboard,
+    Register(String),
     MatchMake,
     Input(TetrisAction),
 }
 
+/// Convert string into ClientCmd
+/// e.g. "INPUT L" will be converted to 
+/// Ok(ClientCmd::Input(TetrisAction::L))
+/// If string cannot be converted, return 
+/// Err(ProtocolError::ParseClientCmdError)
+impl FromStr for ClientCmd {
+    type Err = ProtocolError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let s = s.to_ascii_lowercase();
+        let mut s = s.split(' ');
+        let Some(cmd) = s.next() else {
+            return Err(Self::Err::ParseServerCmdError);
+        };
+
+        match cmd {
+            "matchmake" => Ok(Self::MatchMake),
+            "input" => {
+                let Some(action) = s.next() else {
+                    return Err(Self::Err::ParseServerCmdError);
+                };
+                let Ok(action) = action.try_into() else {
+                    return Err(Self::Err::ParseServerCmdError);
+                };
+                Ok(Self::Input(action))
+            },
+            _ => Err(Self::Err::ParseClientCmdError)
+        }
+    }
+}
+
+/// Auto impl to_string for ClientCmd
 impl Display for ClientCmd {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::MatchMake => write!(f, "matchmake"),
-            Self::Input(action) => write!(f, "input {}", action)
+            Self::MatchMake => write!(f, "matchmake\n"),
+            Self::Input(action) => write!(f, "input {}\n", action),
+            Self::Register(name) => write!(f, "register {}\n", name),
+            Self::Leaderboard => write!(f, "leaderboard"),
         }
     }
 }
@@ -32,9 +67,11 @@ pub enum ClientStatus {
     GameOver,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub enum GameResult {
     Win,
     Lose,
+    Draw,
 }
 
 impl Display for GameResult {
@@ -42,6 +79,7 @@ impl Display for GameResult {
         match self {
             GameResult::Win => write!(f, "win"),
             GameResult::Lose => write!(f, "lose"),
+            GameResult::Draw => write!(f, "draw"),
         }
     }
 }
@@ -81,9 +119,7 @@ impl<'a> GameConnection<'a> {
                     let cmd = GameConnection::parse(txt).unwrap();
                     let response = self.step(cmd, &mut bot);
                     if let Some(response) = response {
-                        // don't forget converting to upper case
-                        let msg = Message::Text(response.to_string().to_ascii_uppercase().into());
-                        self.ws_stream.send(msg);
+                        self.ws_stream.send(Message::Text(response.into()));
                     }
                 }
                 _ => panic!("Only accepts text messages."),
@@ -93,15 +129,15 @@ impl<'a> GameConnection<'a> {
     }
 
     fn parse(txt: Utf8Bytes) -> Result<ServerCmd, ClientError> {
-        let txt = txt.parse::<String>().unwrap().to_ascii_lowercase();
+        let txt = txt.parse::<String>().unwrap();
         let Ok(cmd) = ServerCmd::from_str(txt.as_str()) else {
             return Err(ClientError::ParseFailed);
         };
         Ok(cmd)
     }
 
-    fn step<B: MultiPlayerBot>(&mut self, cmd: ServerCmd, bot: &mut B) -> Option<ClientCmd> {
-        match cmd {
+    fn step<B: MultiPlayerBot>(&mut self, cmd: ServerCmd, bot: &mut B) -> Option<String> {
+        let response = match cmd {
             ServerCmd::Queuing => { None },
             ServerCmd::GameStart { player, seed } => {
                 if player > 1 { panic!() }
@@ -127,12 +163,17 @@ impl<'a> GameConnection<'a> {
             ServerCmd::GameOver(result) => {
                 match result {
                     GameResult::Win => println!("Win!"),
-                    GameResult::Lose => println!("Lose")
+                    GameResult::Lose => println!("Lose"),
+                    GameResult::Draw => println!("Draw"),
                 };
                 self.status = ClientStatus::GameOver;
                 None
             }
-        }
+        };
+
+        // don't forget converting to upper case
+        response.map(|res| 
+            res.to_string().to_ascii_uppercase())
     }
 }
 
