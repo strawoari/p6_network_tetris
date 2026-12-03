@@ -1,14 +1,12 @@
 use std::{fmt::Display, io, path::PathBuf, str::FromStr};
 
-use futures_util::{SinkExt, StreamExt};
 use tokio::net::TcpStream;
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
-    tungstenite::{Message, Utf8Bytes},
 };
 
 use crate::{
-    bot::bot::{MultiPlayerBot, TetrisAction}, server::{protocol::ProtocolError, server::ServerCmd},
+    bot::bot::TetrisAction, client::server_conn::ServerConn, server::{leaderboard::Leaderboard, protocol::ProtocolError, server::ServerCmd},
 };
 
 pub enum ClientCmd {
@@ -54,7 +52,7 @@ impl Display for ClientCmd {
         match self {
             Self::MatchMake => write!(f, "matchmake\n"),
             Self::Input(action) => write!(f, "input {}\n", action),
-            Self::Register(name) => write!(f, "register {}\n", name),
+            Self::Register(username) => write!(f, "register {}\n", username),
             Self::Leaderboard => write!(f, "leaderboard"),
         }
     }
@@ -85,96 +83,8 @@ impl Display for GameResult {
 }
 
 #[derive(Debug)]
-enum ClientError {
+pub enum ClientError {
     ParseFailed,
-}
-
-pub struct GameConnection<'a> {
-    /// player 0 or 1
-    player: Option<u32>, 
-    frame: u32,
-    pub(crate) status: ClientStatus,
-    ws_stream: &'a mut WebSocketStream<MaybeTlsStream<TcpStream>>,
-}
-struct Leaderboard {}
-
-impl<'a> GameConnection<'a> {
-    pub fn new(ws_stream: &'a mut WebSocketStream<MaybeTlsStream<TcpStream>>) -> Self {
-        Self { 
-            frame: 0,
-            player: None, 
-            status: ClientStatus::Pending,
-            ws_stream 
-        }
-    }
-
-    pub async fn play<B: MultiPlayerBot>(mut self, mut bot: B) -> io::Result<GameResult> {
-        let result: Option<GameResult> = None;
-        while let Some(frame_res) = self.ws_stream.next().await {
-            let Ok(msg) = frame_res else {
-                return Err(io::Error::from(io::ErrorKind::NetworkDown));
-            };
-            match msg {
-                Message::Text(txt) => {
-                    let cmd = GameConnection::parse(txt).unwrap();
-                    let response = self.step(cmd, &mut bot);
-                    if let Some(response) = response {
-                        self.ws_stream.send(Message::Text(response.into()));
-                    }
-                }
-                _ => panic!("Only accepts text messages."),
-            }
-        }
-        result.ok_or(io::Error::from(io::ErrorKind::Other))
-    }
-
-    fn parse(txt: Utf8Bytes) -> Result<ServerCmd, ClientError> {
-        let txt = txt.parse::<String>().unwrap();
-        let Ok(cmd) = ServerCmd::from_str(txt.as_str()) else {
-            return Err(ClientError::ParseFailed);
-        };
-        Ok(cmd)
-    }
-
-    fn step<B: MultiPlayerBot>(&mut self, cmd: ServerCmd, bot: &mut B) -> Option<String> {
-        let response = match cmd {
-            ServerCmd::Queuing => { None },
-            ServerCmd::GameStart { player, seed } => {
-                if player > 1 { panic!() }
-                // set player
-                self.player = Some(player);
-                self.status = ClientStatus::Running;
-
-                // TODO: use seed to initialize bot
-
-                Some(ClientCmd::Input(bot.get_move()))
-            },
-            ServerCmd::Frame { frame, p1_action, p2_action } => {
-                assert!(self.frame == frame);
-                if self.player == Some(0) {
-                    // p1 is self
-                    bot.update_with(&[p1_action, p2_action]);
-                } else {
-                    bot.update_with(&[p2_action, p1_action]);
-                }
-                self.frame += 1;
-                Some(ClientCmd::Input(bot.get_move()))
-            },
-            ServerCmd::GameOver(result) => {
-                match result {
-                    GameResult::Win => println!("Win!"),
-                    GameResult::Lose => println!("Lose"),
-                    GameResult::Draw => println!("Draw"),
-                };
-                self.status = ClientStatus::GameOver;
-                None
-            }
-        };
-
-        // don't forget converting to upper case
-        response.map(|res| 
-            res.to_string().to_ascii_uppercase())
-    }
 }
 
 // Connection to server
@@ -200,8 +110,8 @@ impl Client {
         })
     }
 
-    pub fn matchmake(&mut self) -> io::Result<GameConnection> {
-        Ok(GameConnection::new(&mut self.ws_stream))
+    pub fn matchmake(&mut self) -> io::Result<ServerConn> {
+        Ok(ServerConn::new(&mut self.ws_stream))
     }
 
     pub fn leaderboard(&mut self) -> io::Result<Leaderboard> {

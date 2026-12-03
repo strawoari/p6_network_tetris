@@ -161,7 +161,7 @@ impl Server {
 
     fn serve(cmd: ClientCmd) -> Option<String> {
         match cmd {
-            ClientCmd::Register(name) => todo!(),
+            ClientCmd::Register(username) => todo!(),
             ClientCmd::Leaderboard => todo!(),
             ClientCmd::MatchMake => todo!(),
             ClientCmd::Input(action) => todo!(),

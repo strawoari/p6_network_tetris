@@ -5,5 +5,5 @@ async fn client_test() {
     let mut client = Client::register("addr", "client_1").await.unwrap();
     let connection = client.matchmake().unwrap();
     let mut bot = MultiBot::new(RESOURCES_DIR.get().unwrap().as_path());
-    let result = connection.play(bot).unwrap();
+    let result = connection.play(bot).await.unwrap();
 }
