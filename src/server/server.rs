@@ -1,15 +1,12 @@
-use std::{collections::HashMap, fmt::Display, str::FromStr};
+use std::{fmt::Display, str::FromStr, sync::Arc};
 
 use axum::{
-    Router,
-    extract::{State, WebSocketUpgrade, ws::WebSocket},
-    response::IntoResponse,
-    routing::get,
+    Router, extract::{State, WebSocketUpgrade, ws::{Message, WebSocket}}, response::IntoResponse, routing::get,
 };
 use futures_util::StreamExt;
-use tokio::sync::broadcast::{self, Sender};
+use tokio::sync::{Mutex, mpsc::unbounded_channel};
 
-use crate::{bot::bot::TetrisAction, client::client::{ClientCmd, GameResult}, server::{leaderboard::Leaderboard, protocol::ProtocolError}};
+use crate::{bot::bot::TetrisAction, client::client::{ClientCmd, GameResult}, server::{leaderboard::Leaderboard, protocol::ProtocolError, waiting_list::WaitingList}};
 
 const MAX_MESSAGES: usize = 3;
 pub const LOCAL_ADDR: &str = "127.0.0.1:1234";
@@ -38,7 +35,7 @@ impl FromStr for ServerCmd {
     type Err = ProtocolError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let s= s.to_ascii_lowercase();
-        let mut s = s.split(' ');
+        let mut s = s.trim().split_whitespace();
         let Some(cmd) = s.next() else {
             return Err(Self::Err::ParseServerCmdError);
         };
@@ -96,7 +93,7 @@ impl Display for ServerCmd {
         match self {
             Self::Queuing => write!(f, "queuing\n"),
             Self::GameStart { player, seed } => write!(f, "game_start {} {}\n", player, seed),
-            Self::GameOver(result) => write!(f, "{}\n", result.to_string()),
+            Self::GameOver(result) => write!(f, "game_over {}\n", result.to_string()),
             Self::Frame {
                 frame,
                 p1_action,
@@ -106,24 +103,30 @@ impl Display for ServerCmd {
     }
 }
 
-struct Server {
-    leaderboard: Leaderboard,
+pub struct ServerState {
+    pub leaderboard: Mutex<Leaderboard>,
+    pub waiting_list: Mutex<WaitingList>,
+}
+
+pub struct Server {
+    /// state shared by all websockets
+    state: Arc<ServerState>,
 }
 
 impl Server {
     pub fn new() -> Self {
         Self{
-            leaderboard: Leaderboard::new()
+            state: Arc::new(ServerState{
+                leaderboard: Mutex::new(Leaderboard::new()),
+                waiting_list: Mutex::new(WaitingList::new())
+            })
         }
     }
 
-    #[tokio::main]
     pub async fn run(&self) {
-        let (tx, _rx) = broadcast::channel(MAX_MESSAGES);
-
         let app = Router::new()
             .route("/ws", get(Self::ws_handler))
-            .with_state(tx.clone());
+            .with_state(Arc::clone(&self.state));
 
         // Bind to an address and run the server
         let listener = tokio::net::TcpListener::bind(LOCAL_ADDR).await.unwrap();
@@ -135,36 +138,59 @@ impl Server {
     /// Upgrade to websocket
     async fn ws_handler(
         ws: WebSocketUpgrade,
-        State(tx): State<Sender<String>>,
+        State(tx): State<Arc<ServerState>>,
     ) -> impl IntoResponse {
         ws.on_failed_upgrade(|error| eprintln!("Error upgrading websocket: {}", error))
             .on_upgrade(move |socket| Self::handle_socket(socket, tx))
     }
 
-    async fn handle_socket(socket: WebSocket, tx: Sender<String>) {
-        let (mut sender, _) = socket.split();
-        let mut rx = tx.subscribe();
+    async fn handle_socket(socket: WebSocket, state: Arc<ServerState>) {
+        // communication between server's websocket and client's websocket
+        // ws_tx(server) and ws_rx(server) communicate with ws_stream(client)
+        let (mut ws_tx, mut ws_rx) = socket.split();
 
-        // When a client connects to server
-        tokio::spawn(async move {
-            // Server logic for this client
-            while let Ok(msg) = rx.recv().await {
-                let Ok(cmd) = ClientCmd::from_str(&msg) else {
-                    panic!("Cannot parse client command: {}", msg)
-                };
-                if let Some(response) = Server::serve(cmd) {
-                    tx.send(response);
+        // communicate with a small thread (relay) of server
+        // this thread will send every received from server
+        // by ws_tx(server) to ws_stream(client). Same when 
+        // receiving.
+        let (mut client_tx, mut client_rx) = unbounded_channel::<String>();
+
+        // When a client connects to server, launch this write_task
+        let relay = tokio::spawn(async move {
+            while let Some(msg) = client_rx.recv().await {
+                // relay message
+                if client_tx.send(msg).is_err() {
+                    break;
                 }
             }
         });
+
+        while let Some(Ok(msg)) = ws_rx.next().await {
+            match msg {
+                Message::Text(text) => {
+                    let Ok(cmd) = ClientCmd::from_str(text.trim()) else {
+                        eprintln!("Invalid client cmd: {}", text);
+                        continue;
+                    };
+                    Self::serve(cmd);
+                }
+                Message::Close(_) => break,
+                _ => panic!("Message don't support"),
+            }
+        }
+        // join
+        relay.abort();
     }
 
     fn serve(cmd: ClientCmd) -> Option<String> {
-        match cmd {
-            ClientCmd::Register(username) => todo!(),
-            ClientCmd::Leaderboard => todo!(),
-            ClientCmd::MatchMake => todo!(),
-            ClientCmd::Input(action) => todo!(),
-        }
+        println!("Received: {}", cmd);
+        None
+        // TODO: 
+        // match cmd {
+        //     ClientCmd::Register(username) => todo!(),
+        //     ClientCmd::Leaderboard => todo!(),
+        //     ClientCmd::MatchMake => todo!(),
+        //     ClientCmd::Input(action) => todo!(),
+        // }
     }
 }
