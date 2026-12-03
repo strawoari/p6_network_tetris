@@ -1,6 +1,6 @@
 use std::fmt;
 
-use tokio::sync::mpsc;
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 /// Remote client status on server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,15 +15,17 @@ pub enum ClientConnStatus {
 pub struct ClientConn {
     username: String,
     status: ClientConnStatus,
-    out: mpsc::UnboundedSender<String>,
+    tx: UnboundedSender<String>,
+    rx: UnboundedReceiver<String>,
 }
 
 impl ClientConn {
-    pub fn new(username: impl Into<String>, out: mpsc::UnboundedSender<String>) -> Self {
+    pub fn new(username: impl Into<String>, tx: UnboundedSender<String>, rx: UnboundedReceiver<String>) -> Self {
         Self {
             username: username.into(),
             status: ClientConnStatus::Idle,
-            out,
+            tx,
+            rx,
         }
     }
 
@@ -48,7 +50,7 @@ impl ClientConn {
     /// Queues line for the socket that owns this client.
     /// Returns false if socket is gone i.e. the client disconnected.
     pub fn send_line(&self, line: impl Into<String>) -> bool {
-        self.out.send(line.into()).is_ok()
+        self.tx.send(line.into()).is_ok()
     }
 }
 

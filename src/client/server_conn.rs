@@ -18,7 +18,6 @@ pub struct ServerConn<'a> {
     pub(crate) status: ClientStatus,
     ws_stream: &'a mut WebSocketStream<MaybeTlsStream<TcpStream>>,
 }
-struct Leaderboard {}
 
 impl<'a> ServerConn<'a> {
     pub fn new(ws_stream: &'a mut WebSocketStream<MaybeTlsStream<TcpStream>>) -> Self {
@@ -34,16 +33,19 @@ impl<'a> ServerConn<'a> {
         let result: Option<GameResult> = None;
         while let Some(frame_res) = self.ws_stream.next().await {
             let Ok(msg) = frame_res else {
-                return Err(io::Error::from(io::ErrorKind::NetworkDown));
+                return Err(io::Error::from(io::ErrorKind::NotConnected));
             };
             match msg {
                 Message::Text(txt) => {
                     let cmd = ServerConn::parse(txt).unwrap();
                     let response = self.step(cmd, &mut bot);
                     if let Some(response) = response {
-                        self.ws_stream.send(Message::Text(response.into()));
+                        if self.ws_stream.send(Message::Text(response.into())).await.is_err() {
+                            return Err(io::Error::from(io::ErrorKind::NotConnected));
+                        }
                     }
-                }
+                },
+                Message::Close(_) => break,
                 _ => panic!("Only accepts text messages."),
             }
         }

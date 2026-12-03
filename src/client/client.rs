@@ -1,4 +1,4 @@
-use std::{fmt::Display, io, path::PathBuf, str::FromStr};
+use std::{fmt::Display, io, str::FromStr};
 
 use tokio::net::TcpStream;
 use tokio_tungstenite::{
@@ -6,7 +6,7 @@ use tokio_tungstenite::{
 };
 
 use crate::{
-    bot::bot::TetrisAction, client::server_conn::ServerConn, server::{leaderboard::Leaderboard, protocol::ProtocolError, server::ServerCmd},
+    bot::bot::TetrisAction, client::server_conn::ServerConn, server::{leaderboard::Leaderboard, protocol::ProtocolError},
 };
 
 pub enum ClientCmd {
@@ -25,7 +25,7 @@ impl FromStr for ClientCmd {
     type Err = ProtocolError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let s = s.to_ascii_lowercase();
-        let mut s = s.split(' ');
+        let mut s = s.trim().split_whitespace();
         let Some(cmd) = s.next() else {
             return Err(Self::Err::ParseServerCmdError);
         };
@@ -41,6 +41,15 @@ impl FromStr for ClientCmd {
                 };
                 Ok(Self::Input(action))
             },
+            "register" => {
+                let Some(username) = s.next() else {
+                    return Err(Self::Err::ParseServerCmdError);
+                };
+                Ok(Self::Register(username.to_owned()))
+            },
+            "leaderboard" => {
+                Ok(Self::Leaderboard)
+            }
             _ => Err(Self::Err::ParseClientCmdError)
         }
     }
@@ -89,7 +98,7 @@ pub enum ClientError {
 
 // Connection to server
 pub struct Client {
-    pub(crate) username: String,
+    pub username: String,
     ws_stream: WebSocketStream<MaybeTlsStream<TcpStream>>,
 }
 
@@ -97,13 +106,12 @@ impl Client {
     /// Web socket. Demo: https://github.coecis.cornell.edu/cs4414-f26/demo-sse-ws
     /// and https://medium.com/@itsuki.enjoy/rust-websocket-with-axum-for-realtime-communications-49a93468268f
     pub async fn register(server_addr: &str, username: &str) -> io::Result<Self> {
-        let mut addr = "ws://".to_string();
-        addr.push_str(server_addr);
-        let Ok((ws_stream, _response)) = connect_async(addr.as_str()).await else {
+        let addr = format!("ws://{}/ws", server_addr);
+        let Ok((ws_stream, _response)) = connect_async(addr).await else {
             return Err(io::Error::from(io::ErrorKind::NotConnected));
         };
 
-        let config = PathBuf::from("resources");
+        // let config = PathBuf::from("resources");
         Ok(Self {
             username: String::from(username),
             ws_stream,
