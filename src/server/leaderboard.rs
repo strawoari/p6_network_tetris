@@ -1,13 +1,17 @@
-use std::{collections::HashMap, fmt::Display};
+use std::{collections::HashMap, fmt::Display, fs::{File, OpenOptions}, io::Write, path::PathBuf};
 
 use crate::client::client::GameResult;
 
 const SCORES: [f64; 3] = [1.0, 0.5, 0.0];
 
+const LEADERBOARD_SAVE_PATH: &str = "data/leaderboard.txt";
+
 #[derive(Debug)]
 pub enum LeaderboardError {
     UpdateError,
-    RegisterError
+    RegisterError,
+    SaveError,
+    PathError,
 }
 
 /// Leaderboard struct
@@ -18,9 +22,19 @@ pub struct Leaderboard {
     dirty: bool,
 }
 
+impl Display for Leaderboard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let str: String = self.leaderboard
+            .iter()
+            .map(|line| format!("{}\n", line.to_string()))
+            .collect();
+        write!(f, "{}", str)
+    }
+}
+
 #[derive(Debug)]
 pub struct LeaderboardLine {
-    name: String,
+    username: String,
     elo: f64,
     wins: u32,
     losses: u32,
@@ -30,7 +44,7 @@ pub struct LeaderboardLine {
 impl Display for LeaderboardLine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} {} {} {} {}", 
-            self.name,
+            self.username,
             self.elo,
             self.wins,
             self.losses,
@@ -48,21 +62,39 @@ impl Leaderboard {
         }
     }
 
-    pub fn register(&mut self, name: String) -> Result<(), LeaderboardError> {
-        if self.lookup_table.contains_key(&name) {
+    pub fn from_path(path: &PathBuf) -> Self {
+        todo!()
+    }
+
+    pub fn save_to_path(&self, path: &PathBuf) -> Result<(), LeaderboardError> {
+        let Ok(mut file) = OpenOptions::new().write(true).create(true).open(path) else {
+            return Err(LeaderboardError::PathError);
+        };
+        if file.write_all(self.to_string().as_bytes()).is_err() {
+            return Err(LeaderboardError::SaveError);
+        }
+        Ok(())
+    }
+
+    fn len(&self) -> usize {
+        self.leaderboard.len()
+    }
+
+    pub fn register(&mut self, username: String) -> Result<(), LeaderboardError> {
+        if self.lookup_table.contains_key(&username) {
             return Err(LeaderboardError::RegisterError);
         }
 
-        self.lookup_table.insert(name.clone(), self.leaderboard.len());
+        self.lookup_table.insert(username.clone(), self.leaderboard.len());
         self.leaderboard.push( 
-            LeaderboardLine { name, elo: 0.0, wins: 0, losses: 0, draws: 0 }
+            LeaderboardLine { username, elo: 0.0, wins: 0, losses: 0, draws: 0 }
         );
         self.dirty = true;
         Ok(())
     }
 
-    pub fn update(&mut self, names: [&str; 2], results: [GameResult; 2]) -> Result<(), LeaderboardError> {
-        if names[0] == names[1] {
+    pub fn update(&mut self, usernames: [&str; 2], results: [GameResult; 2]) -> Result<(), LeaderboardError> {
+        if usernames[0] == usernames[1] {
             return Err(LeaderboardError::UpdateError);
         }
 
@@ -73,7 +105,7 @@ impl Leaderboard {
         let mut idxs: [usize; 2] = [usize::MAX; 2];
 
         for i in 0..2 {
-            let Some(idx) = self.lookup_table.get(names[i]) else {
+            let Some(idx) = self.lookup_table.get(usernames[i]) else {
                 return Err(LeaderboardError::UpdateError);
             };
             let Some(line) = self.leaderboard.get(*idx) else {
@@ -100,12 +132,12 @@ impl Leaderboard {
         Ok(())
     }
 
-    pub fn show(&mut self, limit: usize) -> String {
+    pub fn top_n(&mut self, limit: usize) -> String {
         // if dirty, sort in descending order
         if self.dirty == true {
             self.leaderboard.sort_by((|lhs, rhs| rhs.elo.total_cmp(&lhs.elo)));
             for (idx, line) in self.leaderboard.iter().enumerate() {
-                if let Some(old_idx) =  self.lookup_table.get_mut(&line.name) {
+                if let Some(old_idx) =  self.lookup_table.get_mut(&line.username) {
                     *old_idx = idx;
                 }
             }
@@ -133,8 +165,12 @@ impl Leaderboard {
 
         new_elos
     }
+}
 
-    // TODO: store it on disk: "The leaderboard should be persistent and 
-    // live through server restarts, this implies that your server should 
-    // serialize/deserialize the current leaderboard state to a file on disk."
+/// Save the leaderboard when leaderboard is dropped (don't run it when testing!)
+#[cfg(not(test))]
+impl Drop for Leaderboard {
+    fn drop(&mut self) {
+        self.save_to_path(&PathBuf::from(LEADERBOARD_SAVE_PATH)).unwrap();
+    }
 }
