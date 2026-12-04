@@ -6,13 +6,13 @@ use tokio_tungstenite::{
 };
 
 use crate::{
-    bot::bot::TetrisAction, client::server_conn::ServerConn, server::{leaderboard::Leaderboard, protocol::ProtocolError},
+    bot::bot::TetrisAction, client::client_conn::ClientConn, server::{leaderboard::Leaderboard, protocol::ProtocolError},
 };
 
 pub enum ClientCmd {
     Leaderboard,
     Register(String),
-    MatchMake,
+    MatchMake(String),
     Input(TetrisAction),
 }
 
@@ -31,7 +31,12 @@ impl FromStr for ClientCmd {
         };
 
         match cmd {
-            "matchmake" => Ok(Self::MatchMake),
+            "matchmake" => {
+                let Some(username) = s.next() else {
+                    return Err(Self::Err::ParseServerCmdError);
+                };
+                Ok(Self::MatchMake(String::from(username)))
+            },
             "input" => {
                 let Some(action) = s.next() else {
                     return Err(Self::Err::ParseServerCmdError);
@@ -59,7 +64,7 @@ impl FromStr for ClientCmd {
 impl Display for ClientCmd {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::MatchMake => write!(f, "matchmake\n"),
+            Self::MatchMake(username) => write!(f, "matchmake {}\n", username),
             Self::Input(action) => write!(f, "input {}\n", action),
             Self::Register(username) => write!(f, "register {}\n", username),
             Self::Leaderboard => write!(f, "leaderboard"),
@@ -118,8 +123,8 @@ impl Client {
         })
     }
 
-    pub fn matchmake(&mut self) -> io::Result<ServerConn> {
-        Ok(ServerConn::new(&mut self.ws_stream))
+    pub fn matchmake(&mut self) -> io::Result<ClientConn> {
+        Ok(ClientConn::new(&mut self.ws_stream))
     }
 
     pub fn leaderboard(&mut self) -> io::Result<Leaderboard> {

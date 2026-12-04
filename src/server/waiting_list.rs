@@ -1,29 +1,25 @@
 use std::collections::VecDeque;
 use std::fmt;
 
-use crate::server::client_conn::{ClientConn, ClientConnStatus};
+use crate::server::server_conn::{ServerConn, ClientConnStatus};
 use crate::server::game_match::GameMatch;
 
 //FIFO
 /// Queue of connections waiting for an opponent. Holds server-side `ClientConn` handles.
-pub struct WaitingList(VecDeque<ClientConn>);
+pub struct WaitingList(VecDeque<ServerConn>);
 
 impl WaitingList {
     pub fn new() -> Self {
         Self(VecDeque::new())
     }
 
-    // fn push(&mut self, client: ClientConn) {
-    //     self.0.push_back(client);
-    // }
-
-    // fn remove(&mut self, index: usize) -> Option<ClientConn> {
-    //     self.0.remove(index)
-    // }
+    pub fn can_push(&self, username: &str) -> bool {
+        !self.0.iter().any(|user| user.username() == username)
+    }
 
     // Queues conn at the back and marks it Queued.
-    // Returns conn back if a client with the same username is already waiting.
-    pub fn push(&mut self, mut conn: ClientConn) -> Result<(), ClientConn> {
+    // Returns error if a client with the same username is already waiting.
+    pub fn add(&mut self, mut conn: ServerConn) -> Result<(), ServerConn> {
         if self.is_queued(conn.username()) {
             return Err(conn);
         }
@@ -33,7 +29,7 @@ impl WaitingList {
     }
 
     // Removes the waiting client with `username`, e.g. on disconnect.
-    pub fn remove(&mut self, username: &str) -> Option<ClientConn> {
+    pub fn remove(&mut self, username: &str) -> Option<ServerConn> {
         let index = self.0.iter().position(|conn| conn.username() == username)?;
         self.0.remove(index)
     }

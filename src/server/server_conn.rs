@@ -1,6 +1,10 @@
 use std::fmt;
 
-use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use axum::extract::ws::{Message, WebSocket};
+use futures_util::{StreamExt, stream::{SplitSink, SplitStream}};
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::server::protocol::ProtocolError;
 
 /// Remote client status on server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,21 +16,45 @@ pub enum ClientConnStatus {
 
 /// Server-side handle to one connected client.
 /// write line into `out` to talk to the bot.
-pub struct ClientConn {
+pub struct ServerConn {
     username: String,
     status: ClientConnStatus,
     tx: UnboundedSender<String>,
-    rx: UnboundedReceiver<String>,
+    rx: SplitStream<WebSocket>,
 }
 
-impl ClientConn {
-    pub fn new(username: impl Into<String>, tx: UnboundedSender<String>, rx: UnboundedReceiver<String>) -> Self {
+impl ServerConn {
+    pub fn new(username: impl Into<String>, tx: UnboundedSender<String>, rx: SplitStream<WebSocket>) -> Self {
         Self {
             username: username.into(),
             status: ClientConnStatus::Idle,
             tx,
             rx,
         }
+    }
+
+    pub fn send(&self, msg: &str) -> Result<(), ProtocolError> {
+        if self.tx.send(msg.to_owned()).is_err() {
+            Err(ProtocolError::ServerSendingMsgError)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub async fn recv(&mut self) -> Result<String, ProtocolError> {
+        let Some(msg) = self.rx.next().await else {
+            return Err(ProtocolError::ServerReceivingMsgError);
+        };
+
+        match msg {
+            Ok(Message::Text(msg)) => Ok(msg.to_string()),
+            _ => Err(ProtocolError::ServerReceivingMsgError)
+        }
+    }
+
+    /// Game over and give back rx
+    pub fn close(self) -> SplitStream<WebSocket> {
+        self.rx
     }
 
     pub fn username(&self) -> &str {
@@ -54,7 +82,7 @@ impl ClientConn {
     }
 }
 
-impl fmt::Debug for ClientConn {
+impl fmt::Debug for ServerConn {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ClientConn")
             .field("username", &self.username)
