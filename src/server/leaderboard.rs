@@ -76,7 +76,7 @@ impl Leaderboard {
         Ok(())
     }
 
-    fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.leaderboard.len()
     }
 
@@ -132,7 +132,7 @@ impl Leaderboard {
         Ok(())
     }
 
-    pub fn top_n(&mut self, limit: usize) -> String {
+    fn top_n(&mut self, limit: usize) -> String {
         // if dirty, sort in descending order
         if self.dirty == true {
             self.leaderboard.sort_by((|lhs, rhs| rhs.elo.total_cmp(&lhs.elo)));
