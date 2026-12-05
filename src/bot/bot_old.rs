@@ -656,8 +656,6 @@ impl MultiPlayerBot for GoodBot {
     fn new(config: &Path) -> Self {
         Self {
             bot: GoodMultiBot::new(), 
-            // TODO: rebuild this with the seed from `GAME_START` once the
-            // client harness can pass it in.
             manager: MultiplayerManager::new(SETTINGS.seed)
         }
     }
@@ -680,9 +678,7 @@ pub struct BadBot {
 impl MultiPlayerBot for BadBot {
     fn new(config: &Path) -> Self {
         Self {
-            bot: GoodMultiBot::new(), 
-            // TODO: rebuild this with the seed from `GAME_START` once the
-            // client harness can pass it in.
+            bot: GoodMultiBot::new(),
             manager: MultiplayerManager::new(SETTINGS.seed)
         }
     }

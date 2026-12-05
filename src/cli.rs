@@ -61,9 +61,7 @@ pub fn parse_server_args(args: Vec<String>) -> Result<(ServerMode, ServerConfig)
     while let Some(arg) = args.next() {
         let (flag, inline) = split_flag(&arg);
         match flag {
-            "--resources" => {
-                config.resources = PathBuf::from(take_value(flag, inline, &mut args)?)
-            }
+            "--resources" => config.resources = PathBuf::from(take_value(flag, inline, &mut args)?),
             "--port" => {
                 let value = take_value(flag, inline, &mut args)?;
                 let port = value
@@ -150,7 +148,10 @@ fn run_server(mode: ServerMode, config: ServerConfig) -> Result<(), String> {
     set_resources_dir(config.resources.clone());
 
     // Create the output dirs up front so game sessions never have to check.
-    for dir in [&config.trace_dir, &config.tick_stats_dir].into_iter().flatten() {
+    for dir in [&config.trace_dir, &config.tick_stats_dir]
+        .into_iter()
+        .flatten()
+    {
         fs::create_dir_all(dir)
             .map_err(|err| format!("cannot create directory `{}`: {err}", dir.display()))?;
     }
@@ -213,9 +214,10 @@ async fn run_client(args: ClientArgs) -> Result<(), String> {
             };
             println!("{header}");
             for rank in 0..count {
-                let line = lines.next_line().await.map_err(|err| {
-                    format!("cannot read leaderboard line {}: {err}", rank + 1)
-                })?;
+                let line = lines
+                    .next_line()
+                    .await
+                    .map_err(|err| format!("cannot read leaderboard line {}: {err}", rank + 1))?;
                 println!("{line}");
             }
             Ok(())
@@ -262,7 +264,9 @@ async fn send_cmd(client: &mut Client, cmd: &ClientCmd) -> Result<(), String> {
 async fn recv_reply(client: &mut Client) -> Result<String, String> {
     match tokio::time::timeout(REPLY_TIMEOUT, client.recv_line()).await {
         Ok(Ok(line)) => Ok(line.trim_end_matches(['\r', '\n']).to_owned()),
-        Ok(Err(err)) => Err(format!("connection error while waiting for the server: {err}")),
+        Ok(Err(err)) => Err(format!(
+            "connection error while waiting for the server: {err}"
+        )),
         Err(_) => Err("timed out waiting for the server".to_owned()),
     }
 }
@@ -297,16 +301,15 @@ impl<'a> LineReader<'a> {
                 return Ok(line);
             }
 
-            let message =
-                match tokio::time::timeout(REPLY_TIMEOUT, self.client.recv_line()).await {
-                    Ok(Ok(message)) => message,
-                    Ok(Err(err)) => {
-                        return Err(format!(
-                            "connection error while waiting for the server: {err}"
-                        ));
-                    }
-                    Err(_) => return Err("timed out waiting for the server".to_owned()),
-                };
+            let message = match tokio::time::timeout(REPLY_TIMEOUT, self.client.recv_line()).await {
+                Ok(Ok(message)) => message,
+                Ok(Err(err)) => {
+                    return Err(format!(
+                        "connection error while waiting for the server: {err}"
+                    ));
+                }
+                Err(_) => return Err("timed out waiting for the server".to_owned()),
+            };
 
             self.buffer.push_str(&message);
             if !self.buffer.ends_with('\n') {
@@ -339,7 +342,8 @@ fn require_username(username: Option<String>) -> Result<String, String> {
 /// Usernames are 1 to 32 ASCII characters. Spaces are excluded because
 /// protocol fields are separated by a single space.
 fn validate_username(username: &str) -> Result<(), String> {
-    let valid = (1..=32).contains(&username.len()) && username.bytes().all(|b| b.is_ascii_graphic());
+    let valid =
+        (1..=32).contains(&username.len()) && username.bytes().all(|b| b.is_ascii_graphic());
     if valid {
         Ok(())
     } else {

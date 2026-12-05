@@ -1,8 +1,4 @@
-use std::{
-    fmt::Display,
-    path::PathBuf,
-    str::FromStr,
-};
+use std::{fmt::Display, path::PathBuf, str::FromStr};
 
 use crate::{
     bot::bot::TetrisAction,

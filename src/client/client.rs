@@ -2,15 +2,15 @@ use std::{fmt::Display, io, str::FromStr};
 
 use futures_util::{SinkExt, StreamExt};
 use tokio::net::TcpStream;
-use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, connect_async,
-    tungstenite::Message,
-};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
 
 use crate::{
     bot::bot::TetrisAction,
     client::client_conn::ClientConn,
-    server::{leaderboard::Leaderboard, protocol::ProtocolError},
+    server::{
+        leaderboard::{self, Leaderboard},
+        protocol::ProtocolError,
+    },
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -130,8 +130,18 @@ impl Client {
         Ok(ClientConn::new(&mut self.ws_stream))
     }
 
-    pub fn leaderboard(&mut self) -> io::Result<Leaderboard> {
-        todo!();
+    /// Only return the leaderboard string
+    /// reconstruct a Leaderboard struct is expensive
+    pub async fn leaderboard(&mut self) -> io::Result<String> {
+        if self
+            .send_line(&ClientCmd::Leaderboard.to_string())
+            .await
+            .is_err()
+        {
+            return Err(io::Error::from(io::ErrorKind::NotConnected));
+        }
+
+        self.recv_line().await
     }
 
     /// Sends e.g.`REGISTER ...`, `LEADERBOARD` to the server.

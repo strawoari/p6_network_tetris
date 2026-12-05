@@ -1,7 +1,4 @@
-use std::{
-    str::FromStr,
-    sync::{Arc, mpsc::Sender},
-};
+use std::{str::FromStr, sync::Arc};
 
 use axum::{
     Router,
@@ -12,10 +9,7 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
-use futures_util::{
-    SinkExt, StreamExt,
-    stream::{SplitSink, SplitStream},
-};
+use futures_util::{SinkExt, StreamExt};
 use tokio::{
     sync::{
         Mutex,
@@ -27,12 +21,11 @@ use tokio::{
 use crate::{
     client::client::{ClientCmd, GameResult},
     server::{
-        game_match::{self, GameMatch},
-        leaderboard::{self, Leaderboard},
+        leaderboard::Leaderboard,
         protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError},
         server::{ServerCmd, ServerConfig, TICK_RATE},
         server_conn::ServerConn,
-        waiting_list::{self, WaitingList},
+        waiting_list::WaitingList,
     },
 };
 
@@ -189,7 +182,7 @@ impl AsyncServer {
                             client_tx.send(ServerCmd::Queuing.to_string());
 
                             // Pair
-                            if let Some(game_match) = waiting_list.try_pair() {
+                            if let Some(mut game_match) = waiting_list.try_pair() {
                                 drop(waiting_list); // unlock
 
                                 // You are p2, you should spawn a game match thread
@@ -208,7 +201,7 @@ impl AsyncServer {
                                     let res = loop {
                                         interval.tick().await;
 
-                                        if let Some(res) = game_match.tick() {
+                                        if let Ok(Some(res)) = game_match.tick() {
                                             break res;
                                         }
                                     };

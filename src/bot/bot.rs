@@ -375,6 +375,9 @@ pub trait MultiPlayerBot {
     /// Create a new bot given the path to the resources dir.
     fn new(config: &Path) -> Self;
 
+    /// Create a new bot, with specific seed
+    fn new_with_seed(config: &Path, seed: [u8; 16]) -> Self;
+
     /// Gets an action to perform based on the board state. This should be called
     /// every frame.
     fn get_move(&mut self) -> TetrisAction;
@@ -419,6 +422,17 @@ impl MultiPlayerBot for MultiBot {
         Self { manager, bot }
     }
 
+    fn new_with_seed(config: &Path, seed: [u8; 16]) -> Self {
+        // Create manager
+        set_resources_dir(config.to_path_buf());
+        let settings = Settings::new(config.to_path_buf());
+        let manager = MultiplayerManager::new(seed);
+        // Create Bot
+        let bot = Bot::new(config, BotType::Multiplayer);
+
+        Self { manager, bot }
+    }
+
     fn get_move(&mut self) -> TetrisAction {
         let self_manager = &self.manager.players[0].game;
         let (topped_out, time, tetromino, position) = self_manager.status();
@@ -452,6 +466,15 @@ impl MultiPlayerBot for BadMultiBotHardDrop {
         set_resources_dir(config.to_path_buf());
         let settings = Settings::new(config.to_path_buf());
         let manager = MultiplayerManager::new(settings.seed);
+
+        Self { manager }
+    }
+
+    fn new_with_seed(config: &Path, seed: [u8; 16]) -> Self {
+        // Create manager
+        set_resources_dir(config.to_path_buf());
+        let settings = Settings::new(config.to_path_buf());
+        let manager = MultiplayerManager::new(seed);
 
         Self { manager }
     }
@@ -492,6 +515,15 @@ impl MultiPlayerBot for BadMultiBotEmpty {
         set_resources_dir(config.to_path_buf());
         let settings = Settings::new(config.to_path_buf());
         let manager = MultiplayerManager::new(settings.seed);
+
+        Self { manager }
+    }
+
+    fn new_with_seed(config: &Path, seed: [u8; 16]) -> Self {
+        // Create manager
+        set_resources_dir(config.to_path_buf());
+        let settings = Settings::new(config.to_path_buf());
+        let manager = MultiplayerManager::new(seed);
 
         Self { manager }
     }
