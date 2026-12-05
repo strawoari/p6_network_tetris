@@ -7,17 +7,23 @@ use crate::server::server_conn::{ClientConnStatus, ServerConn};
 
 //FIFO
 /// Queue of connections waiting for an opponent. Holds server-side `ClientConn` handles.
-pub struct WaitingList<S, R> where S: NonBlockingSender, R: NonBlockingReceiver {
-    wait_list: VecDeque<ServerConn<S, R>>
+pub struct WaitingList<S, R>
+where
+    S: NonBlockingSender,
+    R: NonBlockingReceiver,
+{
+    wait_list: VecDeque<ServerConn<S, R>>,
 }
 
-impl <S, R> WaitingList <S, R> where S: NonBlockingSender, R: NonBlockingReceiver {
+impl<S, R> WaitingList<S, R>
+where
+    S: NonBlockingSender,
+    R: NonBlockingReceiver,
+{
     pub fn new() -> Self {
-        Self { wait_list:VecDeque::new() }
-    }
-
-    pub fn can_push(&self, username: &str) -> bool {
-        !self.wait_list.iter().any(|user| user.username() == username)
+        Self {
+            wait_list: VecDeque::new(),
+        }
     }
 
     // Queues conn at the back and marks it Queued.
@@ -33,12 +39,17 @@ impl <S, R> WaitingList <S, R> where S: NonBlockingSender, R: NonBlockingReceive
 
     // Removes the waiting client with `username`, e.g. on disconnect.
     pub fn remove(&mut self, username: &str) -> Option<ServerConn<S, R>> {
-        let index = self.wait_list.iter().position(|conn| conn.username() == username)?;
+        let index = self
+            .wait_list
+            .iter()
+            .position(|conn| conn.username() == username)?;
         self.wait_list.remove(index)
     }
 
     pub fn is_queued(&self, username: &str) -> bool {
-        self.wait_list.iter().any(|conn| conn.username() == username)
+        self.wait_list
+            .iter()
+            .any(|conn| conn.username() == username)
     }
 
     pub fn len(&self) -> usize {
@@ -87,16 +98,28 @@ pub fn first_pending_pair(
     None
 }
 
-impl <S, R> Default for WaitingList<S, R> where S: NonBlockingSender, R: NonBlockingReceiver {
+impl<S, R> Default for WaitingList<S, R>
+where
+    S: NonBlockingSender,
+    R: NonBlockingReceiver,
+{
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl <S, R> fmt::Debug for WaitingList<S, R> where S: NonBlockingSender, R: NonBlockingReceiver {
+impl<S, R> fmt::Debug for WaitingList<S, R>
+where
+    S: NonBlockingSender,
+    R: NonBlockingReceiver,
+{
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_list()
-            .entries(self.wait_list.iter().map(|conn| (conn.username(), conn.status())))
+            .entries(
+                self.wait_list
+                    .iter()
+                    .map(|conn| (conn.username(), conn.status())),
+            )
             .finish()
     }
 }

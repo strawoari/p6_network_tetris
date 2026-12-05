@@ -81,9 +81,7 @@ impl<'a> ClientConn<'a> {
                     if let Some(response) = response {
                         if self
                             .ws_stream
-                            .send(Message::Text(
-                                response.to_string().into(),
-                            ))
+                            .send(Message::Text(response.to_string().into()))
                             .await
                             .is_err()
                         {
