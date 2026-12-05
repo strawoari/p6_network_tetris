@@ -1,9 +1,5 @@
 use std::{
-    collections::HashMap,
-    fmt::Display,
-    fs::{File, OpenOptions},
-    io::Write,
-    path::PathBuf,
+    collections::HashMap, fmt::Display, fs::{File, OpenOptions, create_dir_all}, io::Write, path::PathBuf,
 };
 
 use crate::client::client::GameResult;
@@ -71,11 +67,12 @@ impl Leaderboard {
         todo!()
     }
 
-    pub fn save_to_path(&self, path: &PathBuf) -> Result<(), LeaderboardError> {
+    pub fn save_to_path(&mut self, path: &PathBuf) -> Result<(), LeaderboardError> {
+        create_dir_all(path.parent().unwrap()).unwrap();
         let Ok(mut file) = OpenOptions::new().write(true).create(true).open(path) else {
             return Err(LeaderboardError::PathError);
         };
-        if file.write_all(self.to_string().as_bytes()).is_err() {
+        if file.write_all(self.show().as_bytes()).is_err() {
             return Err(LeaderboardError::SaveError);
         }
         Ok(())
