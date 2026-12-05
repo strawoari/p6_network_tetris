@@ -89,9 +89,9 @@ impl GameManager {
             .as_string_with_tetromino(&self.tetromino, &self.position)
     }
 
+    /// Deprecated function, use sync version: step()
     pub fn auto_run(&mut self) -> Result<usize, ManagerError> {
         loop {
-            // TODO input action
             let Ok(action) = self.rx.recv() else {
                 return Err(ManagerError::ReceiveError);
             };

@@ -37,7 +37,7 @@ where
         }
     }
 
-    pub fn recv(&mut self) -> Result<Option<String>, ProtocolError> {
+    pub fn try_recv(&mut self) -> Result<Option<String>, ProtocolError> {
         self.rx.try_recv()
     }
 
@@ -61,8 +61,8 @@ where
 
     /// Queues line for the socket that owns this client.
     /// Returns false if socket is gone i.e. the client disconnected.
-    pub fn send_line(&self, line: impl Into<String>) -> bool {
-        self.tx.send(line.into()).is_ok()
+    pub fn send_line(&self, line: impl Into<String>) -> Result<(), ProtocolError> {
+        self.tx.send(line.into())
     }
 }
 

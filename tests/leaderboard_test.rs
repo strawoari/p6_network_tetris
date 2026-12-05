@@ -46,10 +46,7 @@ fn leaderboard_update_test() {
             )
             .is_err()
     );
-    assert_eq!(
-        "0 player1 0 0 0 0\n1 player2 0 0 0 0\n",
-        leaderboard.show()
-    );
+    assert_eq!("0 player1 0 0 0 0\n1 player2 0 0 0 0\n", leaderboard.show());
 
     leaderboard
         .update(
@@ -57,10 +54,7 @@ fn leaderboard_update_test() {
             [GameResult::Draw, GameResult::Draw],
         )
         .unwrap();
-    assert_eq!(
-        "0 player1 0 0 0 1\n1 player2 0 0 0 1\n",
-        leaderboard.show()
-    );
+    assert_eq!("0 player1 0 0 0 1\n1 player2 0 0 0 1\n", leaderboard.show());
     leaderboard
         .update(
             [p1.as_str(), p2.as_str()],
@@ -92,10 +86,7 @@ fn leaderboard_save_to_disk_test() {
     assert!(leaderboard.register(p1.clone()).is_err());
     leaderboard.register(p2.clone()).unwrap();
 
-    assert_eq!(
-        "0 player1 0 0 0 0\n1 player2 0 0 0 0\n",
-        leaderboard.show()
-    );
+    assert_eq!("0 player1 0 0 0 0\n1 player2 0 0 0 0\n", leaderboard.show());
 
     leaderboard
         .update(
@@ -103,10 +94,7 @@ fn leaderboard_save_to_disk_test() {
             [GameResult::Draw, GameResult::Draw],
         )
         .unwrap();
-    assert_eq!(
-        "0 player1 0 0 0 1\n1 player2 0 0 0 1\n",
-        leaderboard.show()
-    );
+    assert_eq!("0 player1 0 0 0 1\n1 player2 0 0 0 1\n", leaderboard.show());
     leaderboard
         .update(
             [p1.as_str(), p2.as_str()],

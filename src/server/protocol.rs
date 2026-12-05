@@ -3,10 +3,12 @@ pub enum ProtocolError {
     ParseServerCmdError,
     ParseClientCmdError,
     ParseTetrisActionError,
+    ParseLeaderboardError,
     ServerSendingMsgError,
     ServerReceivingMsgError,
     ClientSendingMsgError,
     ClientReceivingMsgError,
+    ConnectionError,
 }
 
 /// Must not block!

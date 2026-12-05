@@ -106,6 +106,7 @@ impl<'a> ClientConn<'a> {
     }
 
     // no need for this right??
+    // -> no, I will delete it in later commit
     // fn step<B: MultiPlayerBot>(
     //     &mut self,
     //     cmd: ServerCmd,

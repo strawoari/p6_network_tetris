@@ -1,8 +1,13 @@
 use std::{
-    collections::HashMap, fmt::Display, fs::{File, OpenOptions, create_dir_all}, io::Write, path::PathBuf,
+    collections::HashMap,
+    fmt::Display,
+    fs::{File, OpenOptions, create_dir_all, read_to_string},
+    io::Write,
+    path::PathBuf,
+    str::FromStr,
 };
 
-use crate::client::client::GameResult;
+use crate::{client::client::GameResult, server::protocol::ProtocolError};
 
 const SCORES: [f64; 3] = [1.0, 0.5, 0.0];
 
@@ -35,6 +40,29 @@ impl Display for Leaderboard {
     }
 }
 
+impl FromStr for Leaderboard {
+    type Err = ProtocolError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let leaderboard = s
+            .trim()
+            .lines()
+            .map(|line| LeaderboardLine::from_str(line))
+            .collect::<Result<Vec<LeaderboardLine>, ProtocolError>>()?;
+
+        let lookup_table = leaderboard
+            .iter()
+            .enumerate()
+            .map(|(idx, line)| (line.username.clone(), idx))
+            .collect();
+
+        Ok(Leaderboard {
+            leaderboard,
+            lookup_table,
+            dirty: false,
+        })
+    }
+}
+
 #[derive(Debug)]
 pub struct LeaderboardLine {
     username: String,
@@ -42,6 +70,54 @@ pub struct LeaderboardLine {
     wins: u32,
     losses: u32,
     draws: u32,
+}
+
+impl FromStr for LeaderboardLine {
+    type Err = ProtocolError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut line = s.trim().split_whitespace();
+
+        _ = line.next(); // skip index
+        let Some(username) = line.next() else {
+            return Err(Self::Err::ParseLeaderboardError);
+        };
+
+        let Some(elo) = line.next() else {
+            return Err(Self::Err::ParseLeaderboardError);
+        };
+        let Ok(elo) = elo.parse::<f64>() else {
+            return Err(Self::Err::ParseLeaderboardError);
+        };
+
+        let Some(wins) = line.next() else {
+            return Err(Self::Err::ParseLeaderboardError);
+        };
+        let Ok(wins) = wins.parse::<u32>() else {
+            return Err(Self::Err::ParseLeaderboardError);
+        };
+
+        let Some(losses) = line.next() else {
+            return Err(Self::Err::ParseLeaderboardError);
+        };
+        let Ok(losses) = losses.parse::<u32>() else {
+            return Err(Self::Err::ParseLeaderboardError);
+        };
+
+        let Some(draws) = line.next() else {
+            return Err(Self::Err::ParseLeaderboardError);
+        };
+        let Ok(draws) = draws.parse::<u32>() else {
+            return Err(Self::Err::ParseLeaderboardError);
+        };
+
+        Ok(LeaderboardLine {
+            username: username.to_string(),
+            elo,
+            wins,
+            losses,
+            draws,
+        })
+    }
 }
 
 impl Display for LeaderboardLine {
@@ -63,8 +139,14 @@ impl Leaderboard {
         }
     }
 
+    /// Load Leaderboard from disk
     pub fn from_path(path: &PathBuf) -> Self {
-        todo!()
+        let Ok(leaderboard) = read_to_string(path) else {
+            // file doesn't exist, return an empty leaderboard
+            return Leaderboard::new();
+        };
+
+        Leaderboard::from_str(&leaderboard).unwrap_or(Leaderboard::new())
     }
 
     pub fn save_to_path(&mut self, path: &PathBuf) -> Result<(), LeaderboardError> {
