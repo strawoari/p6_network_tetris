@@ -8,12 +8,14 @@ use tokio_tungstenite::{
 };
 
 use crate::{
-    bot::bot::MultiPlayerBot, client::client::{ClientCmd, ClientError, ClientStatus, GameResult}, server::{protocol::ProtocolError, server::ServerCmd},
+    bot::bot::MultiPlayerBot,
+    client::client::{ClientCmd, ClientError, ClientStatus, GameResult},
+    server::{protocol::ProtocolError, server::ServerCmd},
 };
 
 pub struct ClientConn<'a> {
     /// player 0 or 1
-    player: Option<u8>, 
+    player: Option<u8>,
     frame: u32,
     pub(crate) status: ClientStatus,
     ws_stream: &'a mut WebSocketStream<MaybeTlsStream<TcpStream>>,
@@ -21,11 +23,11 @@ pub struct ClientConn<'a> {
 
 impl<'a> ClientConn<'a> {
     pub fn new(ws_stream: &'a mut WebSocketStream<MaybeTlsStream<TcpStream>>) -> Self {
-        Self { 
+        Self {
             frame: 0,
-            player: None, 
+            player: None,
             status: ClientStatus::Pending,
-            ws_stream 
+            ws_stream,
         }
     }
 
@@ -39,9 +41,11 @@ impl<'a> ClientConn<'a> {
                 Message::Text(txt) => {
                     let cmd = ClientConn::parse(txt).unwrap();
                     let response = match cmd {
-                        ServerCmd::Queuing => { None },
+                        ServerCmd::Queuing => None,
                         ServerCmd::GameStart { player, seed } => {
-                            if player > 1 { panic!() }
+                            if player > 1 {
+                                panic!()
+                            }
                             // set player
                             self.player = Some(player);
                             self.status = ClientStatus::Running;
@@ -49,8 +53,12 @@ impl<'a> ClientConn<'a> {
                             // TODO: use seed to initialize bot
 
                             Some(ClientCmd::Input(bot.get_move()))
-                        },
-                        ServerCmd::Frame { frame, p1_action, p2_action } => {
+                        }
+                        ServerCmd::Frame {
+                            frame,
+                            p1_action,
+                            p2_action,
+                        } => {
                             assert!(self.frame == frame);
                             if self.player == Some(0) {
                                 // p1 is self
@@ -60,22 +68,29 @@ impl<'a> ClientConn<'a> {
                             }
                             self.frame += 1;
                             Some(ClientCmd::Input(bot.get_move()))
-                        },
+                        }
                         ServerCmd::GameOver(result) => {
                             self.status = ClientStatus::GameOver;
                             None
-                        },
+                        }
                         ServerCmd::Leaderboard(n) => None,
                         ServerCmd::Rejected => None,
-                        ServerCmd::RegisterSuccess => None
+                        ServerCmd::RegisterSuccess => None,
                     };
 
                     if let Some(response) = response {
-                        if self.ws_stream.send(Message::Text(response.to_string().to_ascii_uppercase().into())).await.is_err() {
+                        if self
+                            .ws_stream
+                            .send(Message::Text(
+                                response.to_string().into(),
+                            ))
+                            .await
+                            .is_err()
+                        {
                             return Err(io::Error::from(io::ErrorKind::NotConnected));
                         }
                     }
-                },
+                }
                 Message::Close(_) => break,
                 _ => panic!("Only accepts text messages."),
             }
@@ -91,7 +106,12 @@ impl<'a> ClientConn<'a> {
         Ok(cmd)
     }
 
-    fn step<B: MultiPlayerBot>(&mut self, cmd: ServerCmd, bot: &mut B, ws_steam: &mut WebSocketStream<MaybeTlsStream<TcpStream>>) -> Option<String> {
+    fn step<B: MultiPlayerBot>(
+        &mut self,
+        cmd: ServerCmd,
+        bot: &mut B,
+        ws_steam: &mut WebSocketStream<MaybeTlsStream<TcpStream>>,
+    ) -> Option<String> {
         todo!()
     }
 }

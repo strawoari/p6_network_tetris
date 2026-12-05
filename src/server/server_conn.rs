@@ -1,10 +1,6 @@
 use std::fmt;
 
-use axum::extract::ws::{Message, WebSocket};
-use futures_util::{StreamExt, stream::{SplitSink, SplitStream}};
-use tokio::sync::mpsc::UnboundedSender;
-
-use crate::server::protocol::ProtocolError;
+use crate::server::protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError};
 
 /// Remote client status on server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,15 +12,21 @@ pub enum ClientConnStatus {
 
 /// Server-side handle to one connected client.
 /// write line into `out` to talk to the bot.
-pub struct ServerConn {
+pub struct ServerConn <S, R>
+    where S: NonBlockingSender, R: NonBlockingReceiver {
     username: String,
     status: ClientConnStatus,
-    tx: UnboundedSender<String>,
-    rx: SplitStream<WebSocket>,
+    tx: S,
+    rx: R,
 }
 
-impl ServerConn {
-    pub fn new(username: impl Into<String>, tx: UnboundedSender<String>, rx: SplitStream<WebSocket>) -> Self {
+impl <S, R> ServerConn <S, R>
+    where S: NonBlockingSender, R: NonBlockingReceiver {
+    pub fn new(
+        username: impl Into<String>,
+        tx: S,
+        rx: R,
+    ) -> Self {
         Self {
             username: username.into(),
             status: ClientConnStatus::Idle,
@@ -41,19 +43,12 @@ impl ServerConn {
         }
     }
 
-    pub async fn recv(&mut self) -> Result<String, ProtocolError> {
-        let Some(msg) = self.rx.next().await else {
-            return Err(ProtocolError::ServerReceivingMsgError);
-        };
-
-        match msg {
-            Ok(Message::Text(msg)) => Ok(msg.to_string()),
-            _ => Err(ProtocolError::ServerReceivingMsgError)
-        }
+    pub fn recv(&mut self) -> Result<Option<String>, ProtocolError> {
+        self.rx.try_recv()
     }
 
     /// Game over and give back rx
-    pub fn close(self) -> SplitStream<WebSocket> {
+    pub fn close(self) -> R {
         self.rx
     }
 
@@ -82,7 +77,8 @@ impl ServerConn {
     }
 }
 
-impl fmt::Debug for ServerConn {
+impl <S, R> fmt::Debug for ServerConn<S, R>
+    where S: NonBlockingSender, R: NonBlockingReceiver {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ClientConn")
             .field("username", &self.username)

@@ -1,12 +1,12 @@
 use std::{fmt::Display, io, str::FromStr};
 
 use tokio::net::TcpStream;
-use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, connect_async,
-};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 use crate::{
-    bot::bot::TetrisAction, client::client_conn::ClientConn, server::{leaderboard::Leaderboard, protocol::ProtocolError},
+    bot::bot::TetrisAction,
+    client::client_conn::ClientConn,
+    server::{leaderboard::Leaderboard, protocol::ProtocolError},
 };
 
 pub enum ClientCmd {
@@ -17,9 +17,9 @@ pub enum ClientCmd {
 }
 
 /// Convert string into ClientCmd
-/// e.g. "INPUT L" will be converted to 
+/// e.g. "INPUT L" will be converted to
 /// Ok(ClientCmd::Input(TetrisAction::L))
-/// If string cannot be converted, return 
+/// If string cannot be converted, return
 /// Err(ProtocolError::ParseClientCmdError)
 impl FromStr for ClientCmd {
     type Err = ProtocolError;
@@ -36,7 +36,7 @@ impl FromStr for ClientCmd {
                     return Err(Self::Err::ParseServerCmdError);
                 };
                 Ok(Self::MatchMake(String::from(username)))
-            },
+            }
             "input" => {
                 let Some(action) = s.next() else {
                     return Err(Self::Err::ParseServerCmdError);
@@ -45,17 +45,15 @@ impl FromStr for ClientCmd {
                     return Err(Self::Err::ParseServerCmdError);
                 };
                 Ok(Self::Input(action))
-            },
+            }
             "register" => {
                 let Some(username) = s.next() else {
                     return Err(Self::Err::ParseServerCmdError);
                 };
                 Ok(Self::Register(username.to_owned()))
-            },
-            "leaderboard" => {
-                Ok(Self::Leaderboard)
             }
-            _ => Err(Self::Err::ParseClientCmdError)
+            "leaderboard" => Ok(Self::Leaderboard),
+            _ => Err(Self::Err::ParseClientCmdError),
         }
     }
 }
@@ -64,10 +62,10 @@ impl FromStr for ClientCmd {
 impl Display for ClientCmd {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::MatchMake(username) => write!(f, "matchmake {}\n", username),
-            Self::Input(action) => write!(f, "input {}\n", action),
-            Self::Register(username) => write!(f, "register {}\n", username),
-            Self::Leaderboard => write!(f, "leaderboard"),
+            Self::MatchMake(username) => write!(f, "MATCHMAKE {}\n", username),
+            Self::Input(action) => write!(f, "INPUT {}\n", action),
+            Self::Register(username) => write!(f, "REGISTER {}\n", username),
+            Self::Leaderboard => write!(f, "LEADERBOARD"),
         }
     }
 }
