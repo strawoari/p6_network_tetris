@@ -162,9 +162,9 @@ impl AsyncServer {
                             }
                         }
                         ClientCmd::Leaderboard => {
-                            let leaderboard = state.leaderboard.lock().await;
+                            let mut leaderboard = state.leaderboard.lock().await;
                             let len = leaderboard.len();
-                            let lb_str = leaderboard.to_string();
+                            let lb_str = leaderboard.show();
                             let response =
                                 format!("{}{}", ServerCmd::Leaderboard(len).to_string(), lb_str);
                             client_tx.send(response);

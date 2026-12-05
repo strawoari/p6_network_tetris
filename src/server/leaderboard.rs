@@ -147,7 +147,7 @@ impl Leaderboard {
         Ok(())
     }
 
-    fn top_n(&mut self, limit: usize) -> String {
+    pub fn show(&mut self) -> String {
         // if dirty, sort in descending order
         if self.dirty == true {
             self.leaderboard
@@ -162,7 +162,7 @@ impl Leaderboard {
 
         self.leaderboard
             .iter()
-            .take(limit.min(self.leaderboard.len()))
+            .take(self.leaderboard.len())
             .enumerate()
             .map(|(rank, line)| format!("{} {}\n", rank, line.to_string()))
             .collect()
