@@ -1,4 +1,8 @@
-use p6_network_tetris::{bot::bot::{MultiBot, MultiPlayerBot}, client::client::Client, game::setting::RESOURCES_DIR};
+use p6_network_tetris::{
+    bot::bot::{MultiBot, MultiPlayerBot},
+    client::client::Client,
+    game::setting::RESOURCES_DIR,
+};
 
 #[tokio::test]
 #[ignore = "need a running server"]

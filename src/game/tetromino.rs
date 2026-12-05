@@ -1,6 +1,12 @@
-use std::{fmt::Display, ops::{Add, AddAssign}};
+use std::{
+    fmt::Display,
+    ops::{Add, AddAssign},
+};
 
-use crate::{game::{manager::ManagerError, setting::SETTINGS}, server::protocol::ProtocolError};
+use crate::{
+    game::{manager::ManagerError, setting::SETTINGS},
+    server::protocol::ProtocolError,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TetrominoType {

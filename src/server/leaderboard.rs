@@ -1,4 +1,10 @@
-use std::{collections::HashMap, fmt::Display, fs::{File, OpenOptions}, io::Write, path::PathBuf};
+use std::{
+    collections::HashMap,
+    fmt::Display,
+    fs::{File, OpenOptions},
+    io::Write,
+    path::PathBuf,
+};
 
 use crate::client::client::GameResult;
 
@@ -24,7 +30,8 @@ pub struct Leaderboard {
 
 impl Display for Leaderboard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let str: String = self.leaderboard
+        let str: String = self
+            .leaderboard
             .iter()
             .map(|line| format!("{}\n", line.to_string()))
             .collect();
@@ -43,22 +50,20 @@ pub struct LeaderboardLine {
 
 impl Display for LeaderboardLine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} {} {} {} {}", 
-            self.username,
-            self.elo,
-            self.wins,
-            self.losses,
-            self.draws,
+        write!(
+            f,
+            "{} {} {} {} {}",
+            self.username, self.elo, self.wins, self.losses, self.draws,
         )
     }
 }
 
 impl Leaderboard {
     pub fn new() -> Self {
-        Leaderboard { 
-            leaderboard: Vec::new(), 
+        Leaderboard {
+            leaderboard: Vec::new(),
             lookup_table: HashMap::new(),
-            dirty: false 
+            dirty: false,
         }
     }
 
@@ -85,15 +90,24 @@ impl Leaderboard {
             return Err(LeaderboardError::RegisterError);
         }
 
-        self.lookup_table.insert(username.clone(), self.leaderboard.len());
-        self.leaderboard.push( 
-            LeaderboardLine { username, elo: 0.0, wins: 0, losses: 0, draws: 0 }
-        );
+        self.lookup_table
+            .insert(username.clone(), self.leaderboard.len());
+        self.leaderboard.push(LeaderboardLine {
+            username,
+            elo: 0.0,
+            wins: 0,
+            losses: 0,
+            draws: 0,
+        });
         self.dirty = true;
         Ok(())
     }
 
-    pub fn update(&mut self, usernames: [&str; 2], results: [GameResult; 2]) -> Result<(), LeaderboardError> {
+    pub fn update(
+        &mut self,
+        usernames: [&str; 2],
+        results: [GameResult; 2],
+    ) -> Result<(), LeaderboardError> {
         if usernames[0] == usernames[1] {
             return Err(LeaderboardError::UpdateError);
         }
@@ -116,7 +130,8 @@ impl Leaderboard {
 
         let new_elos = Self::new_elos(
             [self.leaderboard[idxs[0]].elo, self.leaderboard[idxs[1]].elo],
-            &results);
+            &results,
+        );
 
         // Update only after 2 lines are finded
         for i in 0..2 {
@@ -135,16 +150,19 @@ impl Leaderboard {
     fn top_n(&mut self, limit: usize) -> String {
         // if dirty, sort in descending order
         if self.dirty == true {
-            self.leaderboard.sort_by((|lhs, rhs| rhs.elo.total_cmp(&lhs.elo)));
+            self.leaderboard
+                .sort_by((|lhs, rhs| rhs.elo.total_cmp(&lhs.elo)));
             for (idx, line) in self.leaderboard.iter().enumerate() {
-                if let Some(old_idx) =  self.lookup_table.get_mut(&line.username) {
+                if let Some(old_idx) = self.lookup_table.get_mut(&line.username) {
                     *old_idx = idx;
                 }
             }
             self.dirty = false;
         }
 
-        self.leaderboard.iter().take(limit.min(self.leaderboard.len()))
+        self.leaderboard
+            .iter()
+            .take(limit.min(self.leaderboard.len()))
             .enumerate()
             .map(|(rank, line)| format!("{} {}\n", rank, line.to_string()))
             .collect()
@@ -159,7 +177,7 @@ impl Leaderboard {
                 GameResult::Lose => SCORES[2],
             };
 
-            let expected = 1.0 / (1.0 + 10.0_f64.powf((elos[1-i] - elos[i]) / 400.0));
+            let expected = 1.0 / (1.0 + 10.0_f64.powf((elos[1 - i] - elos[i]) / 400.0));
             new_elos[i] = elos[i] + 32.0 * (score - expected);
         }
 
@@ -171,6 +189,7 @@ impl Leaderboard {
 #[cfg(not(test))]
 impl Drop for Leaderboard {
     fn drop(&mut self) {
-        self.save_to_path(&PathBuf::from(LEADERBOARD_SAVE_PATH)).unwrap();
+        self.save_to_path(&PathBuf::from(LEADERBOARD_SAVE_PATH))
+            .unwrap();
     }
 }

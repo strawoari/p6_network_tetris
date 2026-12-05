@@ -1,18 +1,20 @@
-use crate::server::server_conn::ServerConn;
+use crate::server::{protocol::{NonBlockingReceiver, NonBlockingSender}, server_conn::ServerConn};
 
 /// Two connections playing it plus the seed.
-pub struct GameMatch {
-    pub p1: ServerConn,
-    pub p2: ServerConn,
+pub struct GameMatch<S, R> where S: NonBlockingSender, R: NonBlockingReceiver {
+    pub p1: ServerConn<S, R>,
+    pub p2: ServerConn<S, R>,
     pub seed: [u8; 16],
 }
 
-impl GameMatch {
-    pub fn new(p1: ServerConn, p2: ServerConn, seed: [u8; 16]) -> Self {
-        Self { p1, p2, seed }
+impl <S, R> GameMatch <S, R> where S: NonBlockingSender, R: NonBlockingReceiver {
+    pub fn new(p1: ServerConn<S, R>, p2: ServerConn<S, R>) -> Self {
+        todo!("Generate a seed");
+        // Self { p1, p2, seed }
     }
 
     pub fn play(&self) {
         todo!();
     }
 }
+
