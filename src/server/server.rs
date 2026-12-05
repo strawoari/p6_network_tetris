@@ -1,17 +1,96 @@
-use std::{fmt::Display, str::FromStr};
+use std::{
+    fmt::Display,
+    path::PathBuf,
+    str::FromStr,
+};
 
-use crate::{bot::bot::TetrisAction, client::client::GameResult, server::protocol::ProtocolError};
+use crate::{
+    bot::bot::TetrisAction,
+    client::client::GameResult,
+    server::{protocol::ProtocolError, server_async::AsyncServer},
+};
 
 const MAX_MESSAGES: usize = 3;
 pub const TICK_RATE: u64 = 60; // 60 ticks / sec
 pub const LOCAL_ADDR: &str = "127.0.0.1:1234";
 
-/// Server is a trait.
-/// We should achieve 3 implementations:
-/// multi-threaded, multi-process, async
-pub trait Server {
-    fn new() -> Self;
-    fn launch(&self);
+/// Concurrency model, select with '--mode'.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerMode {
+    MultiProcess,
+    Threads,
+    Async,
+}
+
+impl FromStr for ServerMode {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "multi-process" => Ok(Self::MultiProcess),
+            "threads" | "threaded" => Ok(Self::Threads),
+            "async" => Ok(Self::Async),
+            other => Err(format!(
+                "unknown server mode `{other}` (expected multi-process, threads or async)"
+            )),
+        }
+    }
+}
+
+impl Display for ServerMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MultiProcess => write!(f, "multi-process"),
+            Self::Threads => write!(f, "threads"),
+            Self::Async => write!(f, "async"),
+        }
+    }
+}
+
+/// CLI flags `--resources`, `--port`, `--trace-dir`, `--tick-stats` and `--max-game-ticks`.
+#[derive(Debug, Clone)]
+pub struct ServerConfig {
+    pub addr: String,
+    /// Directory holding game files.
+    pub resources: PathBuf,
+    pub trace_dir: Option<PathBuf>,
+    pub tick_stats_dir: Option<PathBuf>,
+    pub max_game_ticks: u32,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            addr: LOCAL_ADDR.to_owned(),
+            resources: PathBuf::from("resources"),
+            trace_dir: None,
+            tick_stats_dir: None,
+            max_game_ticks: 18_000,
+        }
+    }
+}
+
+impl ServerConfig {
+    pub fn with_port(mut self, port: u16) -> Self {
+        self.addr = format!("0.0.0.0:{}", port);
+        self
+    }
+}
+
+impl ServerMode {
+    /// Launches server by `--mode`.
+    pub async fn launch(self, config: ServerConfig) -> Result<(), String> {
+        match self {
+            Self::Async => {
+                AsyncServer::with_config(config).launch().await;
+                Ok(())
+            }
+            Self::Threads | Self::MultiProcess => Err(format!(
+                "--mode {} is not implemented yet (only `async` is available)",
+                self
+            )),
+        }
+    }
 }
 
 pub enum ServerCmd {
@@ -120,9 +199,9 @@ impl Display for ServerCmd {
                 p1_action,
                 p2_action,
             } => write!(f, "FRAME {} {} {}\n", frame, p1_action, p2_action),
-            Self::RegisterSuccess => write!(f, "OK"),
-            Self::Rejected => write!(f, "ERR"),
-            Self::Leaderboard(n) => write!(f, "LEADERBOARD {}", n),
+            Self::RegisterSuccess => write!(f, "OK\n"),
+            Self::Rejected => write!(f, "ERR\n"),
+            Self::Leaderboard(n) => write!(f, "LEADERBOARD {}\n", n),
         }
     }
 }

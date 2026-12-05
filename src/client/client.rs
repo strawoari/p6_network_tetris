@@ -1,7 +1,11 @@
 use std::{fmt::Display, io, str::FromStr};
 
+use futures_util::{SinkExt, StreamExt};
 use tokio::net::TcpStream;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async,
+    tungstenite::Message,
+};
 
 use crate::{
     bot::bot::TetrisAction,
@@ -9,6 +13,7 @@ use crate::{
     server::{leaderboard::Leaderboard, protocol::ProtocolError},
 };
 
+#[derive(Debug, Clone, PartialEq)]
 pub enum ClientCmd {
     Leaderboard,
     Register(String),
@@ -65,7 +70,7 @@ impl Display for ClientCmd {
             Self::MatchMake(username) => write!(f, "MATCHMAKE {}\n", username),
             Self::Input(action) => write!(f, "INPUT {}\n", action),
             Self::Register(username) => write!(f, "REGISTER {}\n", username),
-            Self::Leaderboard => write!(f, "LEADERBOARD"),
+            Self::Leaderboard => write!(f, "LEADERBOARD\n"),
         }
     }
 }
@@ -127,5 +132,31 @@ impl Client {
 
     pub fn leaderboard(&mut self) -> io::Result<Leaderboard> {
         todo!();
+    }
+
+    /// Sends e.g.`REGISTER ...`, `LEADERBOARD` to the server.
+    pub async fn send_line(&mut self, line: &str) -> io::Result<()> {
+        self.ws_stream
+            .send(Message::Text(line.to_owned().into()))
+            .await
+            .map_err(io::Error::other)
+    }
+
+    /// Waits for the next text message from the server and return it.
+    /// Return NotConnected if the server closes connection.
+    pub async fn recv_line(&mut self) -> io::Result<String> {
+        loop {
+            let Some(msg) = self.ws_stream.next().await else {
+                return Err(io::Error::from(io::ErrorKind::NotConnected));
+            };
+            match msg {
+                Ok(Message::Text(text)) => return Ok(text.as_str().to_owned()),
+                Ok(Message::Close(_)) => {
+                    return Err(io::Error::from(io::ErrorKind::NotConnected));
+                }
+                Ok(_) => continue,
+                Err(err) => return Err(io::Error::other(err)),
+            }
+        }
     }
 }

@@ -17,7 +17,6 @@ use futures_util::{
     stream::{SplitSink, SplitStream},
 };
 use tokio::{
-    runtime::Runtime,
     sync::{
         Mutex,
         mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
@@ -31,7 +30,7 @@ use crate::{
         game_match::{self, GameMatch},
         leaderboard::{self, Leaderboard},
         protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError},
-        server::{LOCAL_ADDR, Server, ServerCmd, TICK_RATE},
+        server::{ServerCmd, ServerConfig, TICK_RATE},
         server_conn::ServerConn,
         waiting_list::{self, WaitingList},
     },
@@ -40,6 +39,7 @@ use crate::{
 struct AsyncServerState {
     pub leaderboard: Mutex<Leaderboard>,
     pub waiting_list: Mutex<WaitingList<AsyncSender, AsyncReceiver>>,
+    pub config: ServerConfig,
 }
 
 struct AsyncSender(UnboundedSender<String>);
@@ -70,23 +70,17 @@ pub struct AsyncServer {
     state: Arc<AsyncServerState>,
 }
 
-impl Server for AsyncServer {
-    fn new() -> Self {
-        Self::new()
-    }
-
-    fn launch(&self) {
-        let runtime = Runtime::new().unwrap();
-        runtime.block_on(self.launch())
-    }
-}
-
 impl AsyncServer {
     pub fn new() -> Self {
+        Self::with_config(ServerConfig::default())
+    }
+
+    pub fn with_config(config: ServerConfig) -> Self {
         Self {
             state: Arc::new(AsyncServerState {
                 leaderboard: Mutex::new(Leaderboard::new()),
                 waiting_list: Mutex::new(WaitingList::new()),
+                config,
             }),
         }
     }
@@ -96,9 +90,16 @@ impl AsyncServer {
             .route("/ws", get(Self::ws_handler))
             .with_state(Arc::clone(&self.state));
 
-        // Bind to an address and run the server
-        let listener = tokio::net::TcpListener::bind(LOCAL_ADDR).await.unwrap();
-        println!("Listening on {}", LOCAL_ADDR);
+        // Bind to the address of --port
+        let addr = self.state.config.addr.clone();
+        let listener = match tokio::net::TcpListener::bind(&addr).await {
+            Ok(listener) => listener,
+            Err(err) => {
+                eprintln!("Failed to bind {}: {}", addr, err);
+                return;
+            }
+        };
+        println!("Listening on {}", addr);
 
         axum::serve(listener, app).await.unwrap();
     }

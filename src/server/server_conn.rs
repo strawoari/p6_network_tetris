@@ -37,14 +37,6 @@ where
         }
     }
 
-    pub fn send(&self, msg: &str) -> Result<(), ProtocolError> {
-        if self.tx.send(msg.to_owned()).is_err() {
-            Err(ProtocolError::ServerSendingMsgError)
-        } else {
-            Ok(())
-        }
-    }
-
     pub fn recv(&mut self) -> Result<Option<String>, ProtocolError> {
         self.rx.try_recv()
     }

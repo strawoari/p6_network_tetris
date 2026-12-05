@@ -32,7 +32,7 @@ impl<'a> ClientConn<'a> {
     }
 
     pub async fn play<B: MultiPlayerBot>(mut self, mut bot: B) -> io::Result<GameResult> {
-        let result: Option<GameResult> = None;
+        let mut result: Option<GameResult> = None;
         while let Some(frame_res) = self.ws_stream.next().await {
             let Ok(msg) = frame_res else {
                 return Err(io::Error::from(io::ErrorKind::NotConnected));
@@ -69,9 +69,10 @@ impl<'a> ClientConn<'a> {
                             self.frame += 1;
                             Some(ClientCmd::Input(bot.get_move()))
                         }
-                        ServerCmd::GameOver(result) => {
+                        ServerCmd::GameOver(game_result) => {
                             self.status = ClientStatus::GameOver;
-                            None
+                            result = Some(game_result);
+                            break;
                         }
                         ServerCmd::Leaderboard(n) => None,
                         ServerCmd::Rejected => None,
@@ -104,12 +105,13 @@ impl<'a> ClientConn<'a> {
         Ok(cmd)
     }
 
-    fn step<B: MultiPlayerBot>(
-        &mut self,
-        cmd: ServerCmd,
-        bot: &mut B,
-        ws_steam: &mut WebSocketStream<MaybeTlsStream<TcpStream>>,
-    ) -> Option<String> {
-        todo!()
-    }
+    // no need for this right??
+    // fn step<B: MultiPlayerBot>(
+    //     &mut self,
+    //     cmd: ServerCmd,
+    //     bot: &mut B,
+    //     ws_steam: &mut WebSocketStream<MaybeTlsStream<TcpStream>>,
+    // ) -> Option<String> {
+    //     todo!()
+    // }
 }

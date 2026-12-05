@@ -4,11 +4,13 @@ use std::fs::File;
 use std::io::Write;
 use std::iter::zip;
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::sync::mpsc::channel;
 
 use p6_network_tetris::bot::bot::BadMultiBotHardDrop;
 use p6_network_tetris::bot::bot::MultiBot;
 use p6_network_tetris::bot::bot::MultiPlayerBot;
+use p6_network_tetris::cli::{CliRole, run_cli};
 use p6_network_tetris::game::multiplayer::MultiplayerManager;
 use p6_network_tetris::game::setting::SETTINGS;
 use p6_network_tetris::game::setting::set_resources_dir;
@@ -28,86 +30,108 @@ use p6_network_tetris::game::{
 //     trace_bot_run: Option<(String, PathBuf, String, PathBuf)>,
 // }
 
-fn main() {
-    let mut sp_path: Option<PathBuf> = None;
-    let mut mp_paths: Vec<PathBuf> = Vec::new();
-    let mut is_p1_good = true;
-    let mut path_1: Option<PathBuf> = None;
-    let mut path_2: Option<PathBuf> = None;
-    let mut resources: Option<PathBuf> = None;
+fn main() -> ExitCode {
+    // tetris-server --resources <dir> --port <port> --mode <mode> ...
+    // tetris-client --server <host:port> register|leaderboard|matchmake ...
+    //
+    let mut args: Vec<String> = env::args().collect();
+    let program = args.first().map(String::as_str).unwrap_or_default().to_owned();
 
-    let mut args = env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--simulate-inputs-single-player" => {
-                let file = args.next().expect("Expected file");
-                sp_path = Some(PathBuf::from(file));
-            }
-            "--simulate-inputs-multi-player" => {
-                let file = args.next().expect("Expected file");
-                mp_paths.push(PathBuf::from(file));
-            }
-            "--resources" => {
-                let dir = args.next().expect("Expected directory");
-                resources = Some(dir.clone().into());
-                set_resources_dir(PathBuf::from(dir));
-            }
-            "--list-bots" => {
-                let _goodbot = MultiBot::new(&resources.clone().unwrap());
-                let _badbot = BadMultiBotHardDrop::new(&resources.unwrap());
-                println!("goodbot");
-                println!("badbot");
-                return;
-            }
-            "--trace-bot-run" => {
-                for _ in 0..4 {
-                    match args.next().expect("missing bot name").as_str() {
-                        "--p1" => match args.next().expect("missing p1").as_str() {
-                            "good-bot" => is_p1_good = true,
-                            "bad-bot" => is_p1_good = false,
-                            _ => panic!(),
-                        },
-                        "--p2" => match args.next().expect("missing p1").as_str() {
-                            "good-bot" => is_p1_good = false,
-                            "bad-bot" => is_p1_good = true,
-                            _ => panic!(),
-                        },
-                        "--o1" => {
-                            path_1 =
-                                Some(PathBuf::from(args.next().expect("missing good bot path")))
-                        }
-                        "--o2" => {
-                            path_2 = Some(PathBuf::from(args.next().expect("missing bad bot path")))
-                        }
-                        _ => panic!("Invalid arguments"),
-                    }
-                }
+    if program.ends_with("tetris-server") {
+        return run_cli(CliRole::Server, args.split_off(1));
+    }
+    if program.ends_with("tetris-client") {
+        return run_cli(CliRole::Client, args.split_off(1));
+    }
 
-                let goodbot_file;
-                let badbot_file;
-                if is_p1_good {
-                    goodbot_file = File::create(path_1.unwrap()).unwrap();
-                    badbot_file = File::create(path_2.unwrap()).unwrap();
-                } else {
-                    goodbot_file = File::create(path_2.unwrap()).unwrap();
-                    badbot_file = File::create(path_1.unwrap()).unwrap();
-                }
-                simulate_multi_bots(goodbot_file, badbot_file, resources.unwrap());
-                return;
-            }
-            _ => panic!("Unknown arg"),
+    match args.get(1).cloned().as_deref() {
+        Some("server") => run_cli(CliRole::Server, args.split_off(2)),
+        Some("client") => run_cli(CliRole::Client, args.split_off(2)),
+        _ => {
+            eprintln!("expected `server` or `client` as the first argument\n");
+            ExitCode::from(2)
         }
     }
 
-    if mp_paths.len() > 0 && sp_path.is_some() {
-        panic!("Cannot launch both as single and multi player mode.")
-    }
+    // let mut sp_path: Option<PathBuf> = None;
+    // let mut mp_paths: Vec<PathBuf> = Vec::new();
+    // let mut is_p1_good = true;
+    // let mut path_1: Option<PathBuf> = None;
+    // let mut path_2: Option<PathBuf> = None;
+    // let mut resources: Option<PathBuf> = None;
 
-    if let Some(sp_path) = sp_path {
-        single_player(&sp_path);
-    } else {
-        multi_player(&mp_paths);
-    }
+    // let mut args = env::args().skip(1);
+    // while let Some(arg) = args.next() {
+    //     match arg.as_str() {
+    //         "--simulate-inputs-single-player" => {
+    //             let file = args.next().expect("Expected file");
+    //             sp_path = Some(PathBuf::from(file));
+    //         }
+    //         "--simulate-inputs-multi-player" => {
+    //             let file = args.next().expect("Expected file");
+    //             mp_paths.push(PathBuf::from(file));
+    //         }
+    //         "--resources" => {
+    //             let dir = args.next().expect("Expected directory");
+    //             resources = Some(dir.clone().into());
+    //             set_resources_dir(PathBuf::from(dir));
+    //         }
+    //         "--list-bots" => {
+    //             let _goodbot = MultiBot::new(&resources.clone().unwrap());
+    //             let _badbot = BadMultiBotHardDrop::new(&resources.unwrap());
+    //             println!("goodbot");
+    //             println!("badbot");
+    //             return;
+    //         }
+    //         "--trace-bot-run" => {
+    //             for _ in 0..4 {
+    //                 match args.next().expect("missing bot name").as_str() {
+    //                     "--p1" => match args.next().expect("missing p1").as_str() {
+    //                         "good-bot" => is_p1_good = true,
+    //                         "bad-bot" => is_p1_good = false,
+    //                         _ => panic!(),
+    //                     },
+    //                     "--p2" => match args.next().expect("missing p1").as_str() {
+    //                         "good-bot" => is_p1_good = false,
+    //                         "bad-bot" => is_p1_good = true,
+    //                         _ => panic!(),
+    //                     },
+    //                     "--o1" => {
+    //                         path_1 =
+    //                             Some(PathBuf::from(args.next().expect("missing good bot path")))
+    //                     }
+    //                     "--o2" => {
+    //                         path_2 = Some(PathBuf::from(args.next().expect("missing bad bot path")))
+    //                     }
+    //                     _ => panic!("Invalid arguments"),
+    //                 }
+    //             }
+
+    //             let goodbot_file;
+    //             let badbot_file;
+    //             if is_p1_good {
+    //                 goodbot_file = File::create(path_1.unwrap()).unwrap();
+    //                 badbot_file = File::create(path_2.unwrap()).unwrap();
+    //             } else {
+    //                 goodbot_file = File::create(path_2.unwrap()).unwrap();
+    //                 badbot_file = File::create(path_1.unwrap()).unwrap();
+    //             }
+    //             simulate_multi_bots(goodbot_file, badbot_file, resources.unwrap());
+    //             return;
+    //         }
+    //         _ => panic!("Unknown arg"),
+    //     }
+    // }
+
+    // if mp_paths.len() > 0 && sp_path.is_some() {
+    //     panic!("Cannot launch both as single and multi player mode.")
+    // }
+
+    // if let Some(sp_path) = sp_path {
+    //     single_player(&sp_path);
+    // } else {
+    //     multi_player(&mp_paths);
+    // }
 }
 
 fn single_player(input_path: &PathBuf) {
