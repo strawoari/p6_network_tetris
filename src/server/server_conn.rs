@@ -12,21 +12,23 @@ pub enum ClientConnStatus {
 
 /// Server-side handle to one connected client.
 /// write line into `out` to talk to the bot.
-pub struct ServerConn <S, R>
-    where S: NonBlockingSender, R: NonBlockingReceiver {
+pub struct ServerConn<S, R>
+where
+    S: NonBlockingSender,
+    R: NonBlockingReceiver,
+{
     username: String,
     status: ClientConnStatus,
     tx: S,
     rx: R,
 }
 
-impl <S, R> ServerConn <S, R>
-    where S: NonBlockingSender, R: NonBlockingReceiver {
-    pub fn new(
-        username: impl Into<String>,
-        tx: S,
-        rx: R,
-    ) -> Self {
+impl<S, R> ServerConn<S, R>
+where
+    S: NonBlockingSender,
+    R: NonBlockingReceiver,
+{
+    pub fn new(username: impl Into<String>, tx: S, rx: R) -> Self {
         Self {
             username: username.into(),
             status: ClientConnStatus::Idle,
@@ -45,11 +47,6 @@ impl <S, R> ServerConn <S, R>
 
     pub fn recv(&mut self) -> Result<Option<String>, ProtocolError> {
         self.rx.try_recv()
-    }
-
-    /// Game over and give back rx
-    pub fn close(self) -> R {
-        self.rx
     }
 
     pub fn username(&self) -> &str {
@@ -77,8 +74,11 @@ impl <S, R> ServerConn <S, R>
     }
 }
 
-impl <S, R> fmt::Debug for ServerConn<S, R>
-    where S: NonBlockingSender, R: NonBlockingReceiver {
+impl<S, R> fmt::Debug for ServerConn<S, R>
+where
+    S: NonBlockingSender,
+    R: NonBlockingReceiver,
+{
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ClientConn")
             .field("username", &self.username)

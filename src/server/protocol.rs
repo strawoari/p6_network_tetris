@@ -6,7 +6,7 @@ pub enum ProtocolError {
     ServerSendingMsgError,
     ServerReceivingMsgError,
     ClientSendingMsgError,
-    ClientReceivingMsgError
+    ClientReceivingMsgError,
 }
 
 /// Must not block!

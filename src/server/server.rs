@@ -1,13 +1,9 @@
-use std::{
-    fmt::Display,
-    str::FromStr,
-};
+use std::{fmt::Display, str::FromStr};
 
-use crate::{
-    bot::bot::TetrisAction, client::client::GameResult, server::protocol::ProtocolError,
-};
+use crate::{bot::bot::TetrisAction, client::client::GameResult, server::protocol::ProtocolError};
 
 const MAX_MESSAGES: usize = 3;
+pub const TICK_RATE: u64 = 60; // 60 ticks / sec
 pub const LOCAL_ADDR: &str = "127.0.0.1:1234";
 
 /// Server is a trait.

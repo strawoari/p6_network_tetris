@@ -12,12 +12,28 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
-use futures_util::{SinkExt, StreamExt, stream::{SplitSink, SplitStream}};
-use tokio::{runtime::Runtime, sync::{Mutex, mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel}}};
+use futures_util::{
+    SinkExt, StreamExt,
+    stream::{SplitSink, SplitStream},
+};
+use tokio::{
+    runtime::Runtime,
+    sync::{
+        Mutex,
+        mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
+    },
+    time,
+};
 
 use crate::{
-    client::client::{ClientCmd, GameResult}, server::{
-        game_match::{self, GameMatch}, leaderboard::Leaderboard, protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError}, server::{LOCAL_ADDR, Server, ServerCmd}, server_conn::ServerConn, waiting_list::{self, WaitingList},
+    client::client::{ClientCmd, GameResult},
+    server::{
+        game_match::{self, GameMatch},
+        leaderboard::{self, Leaderboard},
+        protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError},
+        server::{LOCAL_ADDR, Server, ServerCmd, TICK_RATE},
+        server_conn::ServerConn,
+        waiting_list::{self, WaitingList},
     },
 };
 
@@ -44,7 +60,7 @@ impl NonBlockingReceiver for AsyncReceiver {
         match self.0.try_recv() {
             Ok(msg) => Ok(Some(msg)),
             Err(TryRecvError::Empty) => Ok(None),
-            Err(TryRecvError::Disconnected) => Err(ProtocolError::ServerReceivingMsgError)
+            Err(TryRecvError::Disconnected) => Err(ProtocolError::ServerReceivingMsgError),
         }
     }
 }
@@ -96,16 +112,16 @@ impl AsyncServer {
             .on_upgrade(move |socket| Self::handle_socket(socket, state))
     }
 
-    /// When game has not started: 
-    /// server -> [channel tx] -> relay -> [server ws tx] -> 
+    /// When game has not started:
+    /// server -> [channel tx] -> relay -> [server ws tx] ->
     /// client -> [client ws tx] -> [server ws rx] -> server
-    /// 
+    ///
     /// When game starts:
     /// server -> [channel tx 2] -> game match -> [channel tx (cloned)] ->
-    /// relay -> [server ws tx] -> client -> [client ws tx] -> [server ws rx] 
+    /// relay -> [server ws tx] -> client -> [client ws tx] -> [server ws rx]
     /// -> server
-    /// 
-    /// This design is to make sure all send and recv in game match 
+    ///
+    /// This design is to make sure all send and recv in game match
     /// won't block game match (so it can record time correctly)
     async fn handle_socket(socket: WebSocket, state: Arc<AsyncServerState>) {
         // web socket stream
@@ -141,8 +157,7 @@ impl AsyncServer {
                                 let response = ServerCmd::Rejected.to_string();
                                 client_tx.send(response);
                             } else {
-                                let response =
-                                    ServerCmd::RegisterSuccess.to_string();
+                                let response = ServerCmd::RegisterSuccess.to_string();
                                 client_tx.send(response);
                             }
                         }
@@ -150,17 +165,17 @@ impl AsyncServer {
                             let leaderboard = state.leaderboard.lock().await;
                             let len = leaderboard.len();
                             let lb_str = leaderboard.to_string();
-                            let response = format!(
-                                "{}{}",
-                                ServerCmd::Leaderboard(len).to_string(),
-                                lb_str
-                            );
+                            let response =
+                                format!("{}{}", ServerCmd::Leaderboard(len).to_string(), lb_str);
                             client_tx.send(response);
                         }
                         ClientCmd::MatchMake(username) => {
                             let (tx, rx) = unbounded_channel();
-                            let conn = 
-                                ServerConn::new(username, AsyncSender(client_tx.clone()), AsyncReceiver(rx));
+                            let conn = ServerConn::new(
+                                username,
+                                AsyncSender(client_tx.clone()),
+                                AsyncReceiver(rx),
+                            );
 
                             let mut waiting_list = state.waiting_list.lock().await;
                             if let Err(conn) = waiting_list.add(conn) {
@@ -174,30 +189,58 @@ impl AsyncServer {
 
                             // Pair
                             if let Some(game_match) = waiting_list.try_pair() {
+                                drop(waiting_list); // unlock
+
                                 // You are p2, you should spawn a game match thread
-                                tokio::spawn(
-                                    async move {
-                                        game_match.play();
-                                    }
-                                );
+                                let state_clone = Arc::clone(&state);
+                                tokio::spawn(async move {
+                                    game_match.init();
+
+                                    // https://docs.rs/tokio/latest/tokio/time/fn.interval.html
+                                    // https://docs.rs/tokio/latest/tokio/time/enum.MissedTickBehavior.html
+                                    let mut interval = time::interval(time::Duration::from_nanos(
+                                        1e9 as u64 / TICK_RATE,
+                                    ));
+                                    interval
+                                        .set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+
+                                    let res = loop {
+                                        interval.tick().await;
+
+                                        if let Some(res) = game_match.tick() {
+                                            break res;
+                                        }
+                                    };
+
+                                    let mut leaderboard = state_clone.leaderboard.lock().await;
+                                    leaderboard.update(
+                                        [&res.p1_username, &res.p2_username],
+                                        [res.p1_result, res.p2_result],
+                                    )
+                                });
                             } else {
-                                // You are p1, you should waite for opponent, 
+                                // You are p1, you should waite for opponent,
                                 // don't launch game_match thread
+                                drop(waiting_list); // unnecessary
                                 continue;
                             };
                         }
                         ClientCmd::Input(_action) => {
                             // Don't accept input commands when game is not on
-                            if let Some(match_tx) = &match_tx {
-                                match_tx.send(cmd.to_string());
+                            if let Some(tx) = &match_tx {
+                                if tx.send(cmd.to_string()).is_err() {
+                                    // in case of game match accidentally exit
+                                    match_tx = None;
+                                    client_tx.send(ServerCmd::Rejected.to_string());
+                                }
                             } else {
-                                client_tx.send(ServerCmd::Rejected.to_string());                                
+                                client_tx.send(ServerCmd::Rejected.to_string());
                             };
                         }
                     };
                 }
                 Message::Close(_) => break,
-                Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => {},
+                Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => {}
             }
         }
         // join
