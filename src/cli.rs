@@ -11,7 +11,7 @@ use crate::{
     bot::bot::{MultiBot, MultiPlayerBot},
     client::client::{Client, ClientCmd},
     game::setting::set_resources_dir,
-    server::server::{ServerCmd, ServerConfig, ServerMode},
+    server::server::{ServerCmd, ServerConfig, ServerMode, valid_username},
 };
 
 pub const DEFAULT_PORT: u16 = 1234;
@@ -339,12 +339,8 @@ fn require_username(username: Option<String>) -> Result<String, String> {
     Ok(username)
 }
 
-/// Usernames are 1 to 32 ASCII characters. Spaces are excluded because
-/// protocol fields are separated by a single space.
 fn validate_username(username: &str) -> Result<(), String> {
-    let valid =
-        (1..=32).contains(&username.len()) && username.bytes().all(|b| b.is_ascii_graphic());
-    if valid {
+    if valid_username(username) {
         Ok(())
     } else {
         Err(format!(

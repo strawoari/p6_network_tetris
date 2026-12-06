@@ -4,13 +4,13 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::net::TcpStream;
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream,
-    tungstenite::{Message, Utf8Bytes},
+    tungstenite::Message,
 };
 
 use crate::{
     bot::bot::MultiPlayerBot,
     client::client::{ClientCmd, ClientError, ClientStatus, GameResult},
-    server::{protocol::ProtocolError, server::ServerCmd},
+    server::server::ServerCmd,
 };
 
 pub struct ClientConn<'a> {
@@ -39,14 +39,13 @@ impl<'a> ClientConn<'a> {
             };
             match msg {
                 Message::Text(txt) => {
-                    let cmd = ClientConn::parse(txt).unwrap();
+                    let Ok(cmd) = ClientConn::parse(txt.as_str()) else {
+                        // Ignore lines this client cannot parse.
+                        continue;
+                    };
                     let response = match cmd {
                         ServerCmd::Queuing => None,
                         ServerCmd::GameStart { player, seed } => {
-                            if player > 1 {
-                                panic!()
-                            }
-                            // set player
                             self.player = Some(player);
                             self.status = ClientStatus::Running;
 
@@ -59,14 +58,21 @@ impl<'a> ClientConn<'a> {
                             p1_action,
                             p2_action,
                         } => {
-                            assert!(self.frame == frame);
-                            if self.player == Some(0) {
+                            let Some(player) = self.player else {
+                                // Ignore frames before GAME_START.
+                                continue;
+                            };
+                            if frame < self.frame {
+                                // Stale frame.
+                                continue;
+                            }
+                            if player == 0 {
                                 // p1 is self
                                 bot.update_with(&[p1_action, p2_action]);
                             } else {
                                 bot.update_with(&[p2_action, p1_action]);
                             }
-                            self.frame += 1;
+                            self.frame = frame.saturating_add(1);
                             Some(ClientCmd::Input(bot.get_move()))
                         }
                         ServerCmd::GameOver(game_result) => {
@@ -74,9 +80,10 @@ impl<'a> ClientConn<'a> {
                             result = Some(game_result);
                             break;
                         }
-                        ServerCmd::Leaderboard(n) => None,
-                        ServerCmd::Rejected => None,
-                        ServerCmd::RegisterSuccess => None,
+                        ServerCmd::Leaderboard(_) | ServerCmd::RegisterSuccess => None,
+                        ServerCmd::Rejected => {
+                            return Err(io::Error::other("server rejected request"));
+                        }
                     };
 
                     if let Some(response) = response {
@@ -91,28 +98,13 @@ impl<'a> ClientConn<'a> {
                     }
                 }
                 Message::Close(_) => break,
-                _ => panic!("Only accepts text messages."),
+                _ => {}
             }
         }
-        result.ok_or(io::Error::from(io::ErrorKind::Other))
+        result.ok_or(io::Error::other("connection closed before GAME_OVER"))
     }
 
-    fn parse(txt: Utf8Bytes) -> Result<ServerCmd, ClientError> {
-        let txt = txt.parse::<String>().unwrap();
-        let Ok(cmd) = ServerCmd::from_str(txt.as_str()) else {
-            return Err(ClientError::ParseFailed);
-        };
-        Ok(cmd)
+    fn parse(txt: &str) -> Result<ServerCmd, ClientError> {
+        ServerCmd::from_str(txt).map_err(|_| ClientError::ParseFailed)
     }
-
-    // no need for this right??
-    // -> no, I will delete it in later commit
-    // fn step<B: MultiPlayerBot>(
-    //     &mut self,
-    //     cmd: ServerCmd,
-    //     bot: &mut B,
-    //     ws_steam: &mut WebSocketStream<MaybeTlsStream<TcpStream>>,
-    // ) -> Option<String> {
-    //     todo!()
-    // }
 }

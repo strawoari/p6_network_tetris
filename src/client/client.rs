@@ -7,10 +7,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungsten
 use crate::{
     bot::bot::TetrisAction,
     client::client_conn::ClientConn,
-    server::{
-        leaderboard::{self, Leaderboard},
-        protocol::ProtocolError,
-    },
+    server::protocol::ProtocolError,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -82,7 +79,7 @@ pub enum ClientStatus {
     GameOver,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameResult {
     Win,
     Lose,

@@ -10,6 +10,12 @@ const MAX_MESSAGES: usize = 3;
 pub const TICK_RATE: u64 = 60; // 60 ticks / sec
 pub const LOCAL_ADDR: &str = "127.0.0.1:1234";
 
+/// Usernames are 1 to 32 ASCII characters. Spaces cannot appear because
+/// protocol fields are separated by a single space.
+pub fn valid_username(username: &str) -> bool {
+    (1..=32).contains(&username.len()) && username.bytes().all(|b| b.is_ascii_graphic())
+}
+
 /// Concurrency model, select with '--mode'.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServerMode {
