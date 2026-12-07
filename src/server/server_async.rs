@@ -182,7 +182,7 @@ impl AsyncServer {
                             client_tx.send(ServerCmd::Queuing.to_string());
 
                             // Pair
-                            if let Some(mut game_match) = waiting_list.try_pair() {
+                            if let Some(mut game_match) = waiting_list.try_pair(&state.config) {
                                 drop(waiting_list); // unlock
 
                                 // You are p2, you should spawn a game match thread

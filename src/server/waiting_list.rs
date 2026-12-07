@@ -3,6 +3,7 @@ use std::fmt;
 
 use crate::server::game_match::GameMatch;
 use crate::server::protocol::{NonBlockingReceiver, NonBlockingSender};
+use crate::server::server::ServerConfig;
 use crate::server::server_conn::{ClientConnStatus, ServerConn};
 
 //FIFO
@@ -62,7 +63,7 @@ where
 
     /// Pairs the two longest-waiting queued connections and returns them with seed.
     /// Return None if fewer than two clients can be paired.
-    pub fn try_pair(&mut self) -> Option<GameMatch<S, R>> {
+    pub fn try_pair(&mut self, config: &ServerConfig) -> Option<GameMatch<S, R>> {
         let (i, j) = first_pending_pair(self.wait_list.len(), |index| {
             self.wait_list
                 .get(index)
@@ -76,7 +77,7 @@ where
         p1.mark_in_game();
         p2.mark_in_game();
 
-        Some(GameMatch::new(p1, p2))
+        Some(GameMatch::new(p1, p2, config))
     }
 }
 
