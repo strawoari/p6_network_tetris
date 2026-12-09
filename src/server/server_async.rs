@@ -211,7 +211,8 @@ impl AsyncServer {
                         }
                         ClientCmd::MatchMake(username) => {
                             // Invalid / unregistered / already playing bots cannot enter the queue.
-                            let registered = state.leaderboard.lock().await.is_registered(&username);
+                            let registered =
+                                state.leaderboard.lock().await.is_registered(&username);
                             let busy = state.in_game.lock().await.contains(&username);
                             if !valid_username(&username) || !registered || busy {
                                 client_tx.send(ServerCmd::Rejected.to_string());
@@ -259,8 +260,8 @@ impl AsyncServer {
                                     let res = loop {
                                         interval.tick().await;
 
-                                        if let Ok(Some(res)) = game_match.tick() {
-                                            break res;
+                                        if let Ok(Some(result)) = game_match.tick() {
+                                            break result;
                                         }
                                     };
 
@@ -271,8 +272,7 @@ impl AsyncServer {
                                     .await;
 
                                     {
-                                        let mut leaderboard =
-                                            state_clone.leaderboard.lock().await;
+                                        let mut leaderboard = state_clone.leaderboard.lock().await;
                                         let _ = leaderboard.update(
                                             [&res.p1_username, &res.p2_username],
                                             [res.p1_result, res.p2_result],

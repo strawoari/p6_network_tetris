@@ -1,15 +1,31 @@
+use core::time;
 use std::{
-    collections::BinaryHeap, fs::write, net::TcpStream, str::FromStr, sync::{
-        Arc, Mutex,
+    cmp::Reverse,
+    collections::BinaryHeap,
+    fs::write,
+    net::TcpStream,
+    str::FromStr,
+    sync::{
+        Arc, Condvar, Mutex, WaitTimeoutResult,
+        atomic::{AtomicUsize, Ordering},
         mpsc::{Receiver, Sender, TryRecvError, channel},
-    }, thread::spawn, time::{Duration, Instant},
+    },
+    thread::spawn,
+    time::{Duration, Instant},
 };
 
-use tungstenite::{Message, WebSocket, accept};
+use tungstenite::{Message, WebSocket, accept, protocol::frame::coding::CloseCode::Status};
 
 use crate::{
-    client::client::{ClientCmd, GameResult}, server::{
-        game_match::{self, GameMatch, MatchResult}, leaderboard::{LEADERBOARD_SAVE_PATH, Leaderboard}, protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError}, server::{ServerCmd, ServerConfig, TICK_RATE, valid_username}, server_conn::ServerConn, waiting_list::WaitingList,
+    client::client::{ClientCmd, GameResult},
+    game::tetromino::TetrisAction::S,
+    server::{
+        game_match::{self, GameMatch, MatchResult},
+        leaderboard::{LEADERBOARD_SAVE_PATH, Leaderboard},
+        protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError},
+        server::{ServerCmd, ServerConfig, TICK_RATE, valid_username},
+        server_conn::ServerConn,
+        waiting_list::WaitingList,
     },
 };
 
@@ -90,59 +106,107 @@ impl Ord for WrappedMatch {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, PartialEq)]
+enum TickerStatus {
+    Pending,
+    Running,
+    Terminated,
+}
+
+#[derive(Debug)]
 struct Ticker {
-    workload: usize,
-    game_matches: Arc<Mutex<BinaryHeap<WrappedMatch>>>,
+    workload: Arc<AtomicUsize>, // for workload balance
+    /// CondVar notify when BinaryHeap is not empty
+    game_matches: Arc<(Condvar, Mutex<BinaryHeap<Reverse<WrappedMatch>>>)>,
     interval: Duration,
+    status: TickerStatus,
 }
 
 impl Ticker {
     fn new() -> Self {
         let interval = Duration::from_nanos(1e9 as u64 / TICK_RATE);
         Self {
-            workload: 0,
-            game_matches: Arc::new(Mutex::new(BinaryHeap::new())),
+            workload: Arc::new(AtomicUsize::new(0)),
+            game_matches: Arc::new((Condvar::new(), Mutex::new(BinaryHeap::new()))),
             interval,
+            status: TickerStatus::Pending,
         }
     }
 
-    /// for workload balance
-    fn workload(&self) -> usize {
-        self.workload
+    fn add_match(
+        &mut self,
+        game_match: GameMatch<MultiThreadedSender, MultiThreadedReceiver>,
+        tx: Sender<MatchResult>,
+    ) {
+        let mut matches = self.game_matches.1.lock().unwrap();
+        matches.push(Reverse(WrappedMatch {
+            time: Instant::now() + self.interval,
+            game_match,
+            tx,
+        }));
+
+        if 0 == self.workload.fetch_add(1, Ordering::Release) {
+            self.game_matches.0.notify_one();
+        }
     }
 
-    fn add_match(&mut self, game_match: GameMatch<MultiThreadedSender, MultiThreadedReceiver>, tx: Sender<MatchResult>) {
-        self.game_matches
-            .lock()
-            .unwrap()
-            .push(WrappedMatch {
-                time: Instant::now() + self.interval, 
-                game_match,
-                tx,
-            });
-        self.workload += 1;
-    }
+    fn run(&mut self) {
+        if self.status != TickerStatus::Pending {
+            return;
+        }
+        self.status = TickerStatus::Running;
 
-    fn run(&self) {
         let matches_clone = Arc::clone(&self.game_matches);
-        spawn(move || 
-            // TODO: use convar to prevent spinning
-            loop {
-            match matches_clone.lock().unwrap().pop() {
-                    Some(WrappedMatch{
-                        time, 
-                        game_match,
-                        tx
-                    }) => {
-                        todo!()
+        let workload_clone = Arc::clone(&self.workload);
+        let interval = self.interval.clone();
 
-                        // if (gameover) { self.workload -= 1; }
-                    },
+        spawn(move || {
+            loop {
+                let mut matches = matches_clone.1.lock().unwrap();
+
+                match matches.peek() {
+                    Some(Reverse(m)) => {
+                        let duration = m.time - Instant::now();
+                        if duration > Duration::from_nanos(0) {
+                            // wake up when new match comes or timeout
+                            let (m, t) = matches_clone.0.wait_timeout(matches, duration).unwrap();
+                            if !t.timed_out() {
+                                // if wake up due to adding a new match
+                                // although this should not happen
+                                continue;
+                            }
+                            matches = m;
+                        }
+                    }
+                    None => {
+                        // heap is empty
+                        matches = matches_clone.0.wait(matches).unwrap();
+                        continue;
+                    }
+                }
+
+                match matches.pop() {
+                    Some(Reverse(WrappedMatch {
+                        time,
+                        mut game_match,
+                        tx,
+                    })) => {
+                        if let Ok(Some(result)) = game_match.tick() {
+                            let _ = tx.send(result);
+                            workload_clone.fetch_sub(1, Ordering::Release);
+                        } else {
+                            matches.push(Reverse(WrappedMatch {
+                                // assume now is earlier than time + interval
+                                time: time + interval,
+                                game_match,
+                                tx,
+                            }));
+                        }
+                    }
                     None => {}
                 }
             }
-        );
+        });
     }
 }
 
@@ -158,9 +222,11 @@ impl MultiThreadedServer {
 
     pub fn with_config(config: ServerConfig) -> Self {
         let (tx, rx) = channel();
-        let tickers = vec![Ticker::new(); MAX_MATCH_WORKER];
-        for ticker in &tickers {
-            ticker.run();
+        let mut tickers = Vec::with_capacity(MAX_MATCH_WORKER);
+
+        for _ in 0..MAX_MATCH_WORKER {
+            tickers.push(Ticker::new());
+            tickers.last_mut().unwrap().run();
         }
 
         Self {
@@ -298,7 +364,12 @@ impl MultiThreadedServer {
                                     game_match.init();
 
                                     let mut tickers = state_clone.tickers.lock().unwrap();
-                                    let Some(ticker) = tickers.iter_mut().min_by_key(|t| t.workload) else {
+                                    // use Ordering::Relaxed because we don't need workload to be so balanced
+                                    // and we want this function as fast as possible.
+                                    let Some(ticker) = tickers
+                                        .iter_mut()
+                                        .min_by_key(|t| t.workload.load(Ordering::Relaxed))
+                                    else {
                                         return; // no ticker
                                     };
 
