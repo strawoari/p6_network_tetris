@@ -132,7 +132,7 @@ impl Ticker {
 
 pub struct MultiThreadedServer {
     /// state shared by all websockets
-    state: MultiThreadedServerState,
+    state: Arc<MultiThreadedServerState>,
     // manages all matches
     tickers: Vec<Ticker>,
     // sender to send match to ticker
@@ -152,11 +152,11 @@ impl MultiThreadedServer {
         }
 
         Self {
-            state: MultiThreadedServerState {
+            state: Arc::new(MultiThreadedServerState {
                 leaderboard: Mutex::new(Leaderboard::new()),
                 waiting_list: Mutex::new(WaitingList::new()),
                 config,
-            },
+            }),
             tickers,
             tx,
         }
@@ -207,22 +207,25 @@ impl MultiThreadedServer {
     /// This design is to make sure all send and recv in game match
     /// won't block game match (so it can record time correctly)
     fn handle_socket(&self, socket: WebSocket<TcpStream>) {
-        let (client_tx, mut client_rx) = channel::<String>();
+        let (client_tx, client_rx) = channel::<String>();
+        let socket = Arc::new(Mutex::new(socket));
+        let socket_clone = Arc::clone(&socket);
 
         // When a client connects to server, launch this write_task
         let relay = spawn(move || {
             while let Ok(msg) = client_rx.recv() {
                 // relay message
-                if socket.send(msg.into()).is_err() {
+                if socket_clone.lock().unwrap().send(msg.into()).is_err() {
                     break;
                 }
             }
         });
 
+        let state = Arc::clone(&self.state);
         // tx to send message to game_match (is some only when game starts)
         let mut match_tx = None;
 
-        while let Ok(msg) = socket.read() {
+        while let Ok(msg) = socket.lock().unwrap().read() {
             match msg {
                 Message::Text(text) => {
                     let Ok(cmd) = ClientCmd::from_str(text.trim()) else {
@@ -233,7 +236,7 @@ impl MultiThreadedServer {
                     // serve
                     match cmd {
                         ClientCmd::Register(username) => {
-                            if self.state
+                            if state
                                 .leaderboard
                                 .lock()
                                 .unwrap()
@@ -248,7 +251,7 @@ impl MultiThreadedServer {
                             }
                         }
                         ClientCmd::Leaderboard => {
-                            let mut leaderboard = self.state.leaderboard.lock().unwrap();
+                            let mut leaderboard = state.leaderboard.lock().unwrap();
                             let len = leaderboard.len();
                             let lb_str = leaderboard.show();
                             let response =
@@ -263,7 +266,7 @@ impl MultiThreadedServer {
                                 MultiThreadedReceiver(rx),
                             );
 
-                            let mut waiting_list = self.state.waiting_list.lock().unwrap();
+                            let mut waiting_list = state.waiting_list.lock().unwrap();
                             if let Err(conn) = waiting_list.add(conn) {
                                 client_tx.send(ServerCmd::Rejected.to_string());
                                 continue;
@@ -274,17 +277,17 @@ impl MultiThreadedServer {
                             client_tx.send(ServerCmd::Queuing.to_string());
 
                             // Pair
-                            if let Some(mut game_match) = waiting_list.try_pair(&self.state.config) {
+                            if let Some(mut game_match) = waiting_list.try_pair(&state.config) {
                                 drop(waiting_list); // unlock
 
                                 // You are p2, you should send game_match to ticker
+                                let state = Arc::clone(&state);
                                 spawn(move || {
                                     game_match.init();
 
-                                    todo!("receive GameResult from ticker");
-                                    let res;
+                                    let res: game_match::MatchResult = todo!("receive GameResult from ticker");
 
-                                    let mut leaderboard = self.state.leaderboard.lock().unwrap();
+                                    let mut leaderboard = state.leaderboard.lock().unwrap();
                                     leaderboard.update(
                                         [&res.p1_username, &res.p2_username],
                                         [res.p1_result, res.p2_result],

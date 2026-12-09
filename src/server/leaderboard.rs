@@ -11,7 +11,7 @@ use crate::{client::client::GameResult, server::protocol::ProtocolError};
 
 const SCORES: [f64; 3] = [1.0, 0.5, 0.0];
 
-const LEADERBOARD_SAVE_PATH: &str = "data/leaderboard.txt";
+pub const LEADERBOARD_SAVE_PATH: &str = "data/leaderboard.txt";
 
 #[derive(Debug)]
 pub enum LeaderboardError {
@@ -163,6 +163,10 @@ impl Leaderboard {
 
     pub fn len(&self) -> usize {
         self.leaderboard.len()
+    }
+
+    pub fn is_registered(&self, username: &str) -> bool {
+        self.lookup_table.contains_key(username)
     }
 
     pub fn register(&mut self, username: String) -> Result<(), LeaderboardError> {

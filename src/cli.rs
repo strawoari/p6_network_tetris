@@ -231,8 +231,8 @@ async fn run_client(args: ClientArgs) -> Result<(), String> {
                 eprintln!("note: REGISTER replied ERR (username may already be registered)");
             }
 
-            // The bot mirrors the server's game and answers every FRAME.
-            let bot = MultiBot::new(&args.resources);
+            // Bot is built on GAME_START so it can use the server's seed.
+            let resources = args.resources.clone();
 
             send_cmd(&mut client, &ClientCmd::MatchMake(username.clone())).await?;
             eprintln!("queuing for a game as {username}...");
@@ -241,7 +241,7 @@ async fn run_client(args: ClientArgs) -> Result<(), String> {
                 .matchmake()
                 .map_err(|err| format!("matchmaking failed: {err}"))?;
             let result = connection
-                .play(bot)
+                .play(|seed| MultiBot::new_with_seed(&resources, seed))
                 .await
                 .map_err(|err| format!("game session failed: {err}"))?;
             println!("GAME_OVER {result}");

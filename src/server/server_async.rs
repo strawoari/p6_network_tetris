@@ -1,4 +1,9 @@
-use std::{str::FromStr, sync::Arc};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    str::FromStr,
+    sync::Arc,
+};
 
 use axum::{
     Router,
@@ -22,9 +27,9 @@ use tokio::{
 use crate::{
     client::client::ClientCmd,
     server::{
-        leaderboard::Leaderboard,
+        leaderboard::{LEADERBOARD_SAVE_PATH, Leaderboard},
         protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError},
-        server::{ServerCmd, ServerConfig, TICK_RATE},
+        server::{ServerCmd, ServerConfig, TICK_RATE, valid_username},
         server_conn::ServerConn,
         waiting_list::WaitingList,
     },
@@ -33,7 +38,21 @@ use crate::{
 struct AsyncServerState {
     pub leaderboard: Mutex<Leaderboard>,
     pub waiting_list: Mutex<WaitingList<AsyncSender, AsyncReceiver>>,
+    /// Usernames whose game is still running
+    pub in_game: Mutex<HashSet<String>>,
     pub config: ServerConfig,
+}
+
+impl AsyncServerState {
+    async fn save_leaderboard(&self) {
+        let snapshot = {
+            let mut leaderboard = self.leaderboard.lock().await;
+            leaderboard.show()
+        };
+        if let Err(err) = tokio::fs::write(LEADERBOARD_SAVE_PATH, snapshot).await {
+            eprintln!("tetris-server: cannot save leaderboard: {err}");
+        }
+    }
 }
 
 struct AsyncSender(UnboundedSender<String>);
@@ -72,8 +91,11 @@ impl AsyncServer {
     pub fn with_config(config: ServerConfig) -> Self {
         Self {
             state: Arc::new(AsyncServerState {
-                leaderboard: Mutex::new(Leaderboard::new()),
+                leaderboard: Mutex::new(Leaderboard::from_path(&PathBuf::from(
+                    LEADERBOARD_SAVE_PATH,
+                ))),
                 waiting_list: Mutex::new(WaitingList::new()),
+                in_game: Mutex::new(HashSet::new()),
                 config,
             }),
         }
@@ -102,6 +124,16 @@ impl AsyncServer {
             }
         };
         println!("Listening on {}", addr);
+
+        // The leaderboard is saved here so it survives server restarts.
+        if let Some(dir) = Path::new(LEADERBOARD_SAVE_PATH).parent() {
+            if let Err(err) = tokio::fs::create_dir_all(dir).await {
+                eprintln!(
+                    "tetris-server: cannot make leaderboard dir for save `{}`: {err}",
+                    dir.display()
+                );
+            }
+        }
 
         axum::serve(listener, app).await.unwrap();
     }
@@ -144,6 +176,8 @@ impl AsyncServer {
 
         // tx to send message to game_match (is some only when game starts)
         let mut match_tx = None;
+        // username while this socket sits in the matchmaking queue
+        let mut queued_username: Option<String> = None;
 
         while let Some(Ok(msg)) = ws_rx.next().await {
             match msg {
@@ -156,11 +190,14 @@ impl AsyncServer {
                     // serve
                     match cmd {
                         ClientCmd::Register(username) => {
-                            if state.leaderboard.lock().await.register(username).is_err() {
-                                let response = ServerCmd::Rejected.to_string();
+                            let registered = valid_username(&username)
+                                && state.leaderboard.lock().await.register(username).is_ok();
+                            if registered {
+                                state.save_leaderboard().await;
+                                let response = ServerCmd::RegisterSuccess.to_string();
                                 client_tx.send(response);
                             } else {
-                                let response = ServerCmd::RegisterSuccess.to_string();
+                                let response = ServerCmd::Rejected.to_string();
                                 client_tx.send(response);
                             }
                         }
@@ -173,31 +210,43 @@ impl AsyncServer {
                             client_tx.send(response);
                         }
                         ClientCmd::MatchMake(username) => {
+                            // Invalid / unregistered / already playing bots cannot enter the queue.
+                            let registered = state.leaderboard.lock().await.is_registered(&username);
+                            let busy = state.in_game.lock().await.contains(&username);
+                            if !valid_username(&username) || !registered || busy {
+                                client_tx.send(ServerCmd::Rejected.to_string());
+                                continue;
+                            }
+
                             let (tx, rx) = unbounded_channel();
                             let conn = ServerConn::new(
-                                username,
+                                username.clone(),
                                 AsyncSender(client_tx.clone()),
                                 AsyncReceiver(rx),
                             );
 
                             let mut waiting_list = state.waiting_list.lock().await;
-                            if let Err(conn) = waiting_list.add(conn) {
+                            if waiting_list.add(conn).is_err() {
                                 client_tx.send(ServerCmd::Rejected.to_string());
                                 continue;
                             }
 
                             // Successfully add to waiting list
                             match_tx = Some(tx);
+                            queued_username = Some(username);
                             client_tx.send(ServerCmd::Queuing.to_string());
 
                             // Pair
                             if let Some(mut game_match) = waiting_list.try_pair(&state.config) {
                                 drop(waiting_list); // unlock
 
-                                // You are p2, you should spawn a game match thread
+                                // Both players are in a game til EOG.
+                                let names = game_match.usernames().map(str::to_owned);
+                                state.in_game.lock().await.extend(names.iter().cloned());
+
                                 let state_clone = Arc::clone(&state);
                                 tokio::spawn(async move {
-                                    game_match.init();
+                                    let _ = game_match.init();
 
                                     // https://docs.rs/tokio/latest/tokio/time/fn.interval.html
                                     // https://docs.rs/tokio/latest/tokio/time/enum.MissedTickBehavior.html
@@ -215,11 +264,26 @@ impl AsyncServer {
                                         }
                                     };
 
-                                    let mut leaderboard = state_clone.leaderboard.lock().await;
-                                    leaderboard.update(
-                                        [&res.p1_username, &res.p2_username],
-                                        [res.p1_result, res.p2_result],
-                                    )
+                                    // don't use runtime threads for trace/tick records?
+                                    let _ = tokio::task::spawn_blocking(move || {
+                                        game_match.write_outputs()
+                                    })
+                                    .await;
+
+                                    {
+                                        let mut leaderboard =
+                                            state_clone.leaderboard.lock().await;
+                                        let _ = leaderboard.update(
+                                            [&res.p1_username, &res.p2_username],
+                                            [res.p1_result, res.p2_result],
+                                        );
+                                    }
+                                    state_clone.save_leaderboard().await;
+
+                                    let mut in_game = state_clone.in_game.lock().await;
+                                    for name in &names {
+                                        in_game.remove(name);
+                                    }
                                 });
                             } else {
                                 // You are p1, you should waite for opponent,
@@ -246,7 +310,10 @@ impl AsyncServer {
                 Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => {}
             }
         }
-        // join
+        // A bot that disconnects while queued leaves the matchmaking queue.
         relay.abort();
+        if let Some(username) = queued_username {
+            let _ = state.waiting_list.lock().await.remove(&username);
+        }
     }
 }

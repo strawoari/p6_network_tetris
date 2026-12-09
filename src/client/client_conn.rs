@@ -7,6 +7,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, tungstenite::Message};
 use crate::{
     bot::bot::MultiPlayerBot,
     client::client::{ClientCmd, ClientError, ClientStatus, GameResult},
+    game::bag_randomizer::seed_from_u64,
     server::server::ServerCmd,
 };
 
@@ -28,7 +29,14 @@ impl<'a> ClientConn<'a> {
         }
     }
 
-    pub async fn play<B: MultiPlayerBot>(mut self, mut bot: B) -> io::Result<GameResult> {
+    pub async fn play<B, F>(mut self, make_bot: F) -> io::Result<GameResult>
+    where
+        B: MultiPlayerBot,
+        F: FnOnce([u8; 16]) -> B,
+    {
+        // The bot is created when GAME_START arrives
+        let mut make_bot = Some(make_bot);
+        let mut bot: Option<B> = None;
         let mut result: Option<GameResult> = None;
         while let Some(frame_res) = self.ws_stream.next().await {
             let Ok(msg) = frame_res else {
@@ -43,11 +51,14 @@ impl<'a> ClientConn<'a> {
                     let response = match cmd {
                         ServerCmd::Queuing => None,
                         ServerCmd::GameStart { player, seed } => {
+                            if self.status == ClientStatus::Running {
+                                // this is duplicate GAME_START, ignore
+                                continue;
+                            }
                             self.player = Some(player);
                             self.status = ClientStatus::Running;
 
-                            // TODO: use seed to initialize bot
-
+                            let bot = bot.insert(make_bot.take().unwrap()(seed_from_u64(seed)));
                             Some(ClientCmd::Input(bot.get_move()))
                         }
                         ServerCmd::Frame {
@@ -63,6 +74,9 @@ impl<'a> ClientConn<'a> {
                                 // Stale frame.
                                 continue;
                             }
+                            let Some(bot) = bot.as_mut() else {
+                                continue;
+                            };
                             if player == 0 {
                                 // p1 is self
                                 bot.update_with(&[p1_action, p2_action]);
