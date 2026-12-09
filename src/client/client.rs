@@ -5,9 +5,7 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
 
 use crate::{
-    bot::bot::TetrisAction,
-    client::client_conn::ClientConn,
-    server::protocol::ProtocolError,
+    bot::bot::TetrisAction, client::client_conn::ClientConn, server::protocol::ProtocolError,
 };
 
 #[derive(Debug, Clone, PartialEq)]

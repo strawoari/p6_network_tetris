@@ -366,6 +366,7 @@ impl SinglePlayerBot for SingleBot {
     }
 }
 
+#[derive(Debug)]
 pub struct GarbageLine {
     pub num_rows_to_create: usize,
     pub ticks_till_applied: usize,

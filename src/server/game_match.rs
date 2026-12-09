@@ -20,6 +20,7 @@ pub struct MatchResult {
 }
 
 /// Two connections playing it plus game info.
+#[derive(Debug)]
 pub struct GameMatch<S, R>
 where
     S: NonBlockingSender,
@@ -154,9 +155,7 @@ where
         self.frame = self.frame.saturating_add(1);
 
         if self.frame >= self.max_game_ticks {
-            return Ok(Some(
-                self.finish_with([GameResult::Draw, GameResult::Draw]),
-            ));
+            return Ok(Some(self.finish_with([GameResult::Draw, GameResult::Draw])));
         }
 
         match self.manager.topped_out() {
@@ -173,7 +172,7 @@ where
         self.write_tick_stats();
     }
 
-    // Take one action per player for this tick. 
+    // Take one action per player for this tick.
     // Extra inputs and errors are discarded.
     fn take_input(player: &mut ServerConn<S, R>) -> Result<Option<TetrisAction>, ProtocolError> {
         let mut chosen = None;
