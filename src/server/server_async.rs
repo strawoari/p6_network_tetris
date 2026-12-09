@@ -193,7 +193,7 @@ impl AsyncServer {
                             let registered = valid_username(&username)
                                 && state.leaderboard.lock().await.register(username).is_ok();
                             if registered {
-                                state.save_leaderboard().await;
+                                // state.save_leaderboard().await;
                                 let response = ServerCmd::RegisterSuccess.to_string();
                                 client_tx.send(response);
                             } else {
@@ -278,7 +278,7 @@ impl AsyncServer {
                                             [res.p1_result, res.p2_result],
                                         );
                                     }
-                                    state_clone.save_leaderboard().await;
+                                    // state_clone.save_leaderboard().await;
 
                                     let mut in_game = state_clone.in_game.lock().await;
                                     for name in &names {
