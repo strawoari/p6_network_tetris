@@ -24,6 +24,7 @@ use crate::game::tetromino::TetrisAction;
 //     pub seed: [u8; 16],
 // }
 
+#[derive(Debug)]
 pub struct Player {
     pub game: GameManager,
     pub garbage_queue: VecDeque<GarbageLine>,
@@ -65,6 +66,7 @@ impl Player {
 }
 
 /// Drives two boards in lockstep and resolves garbage
+#[derive(Debug)]
 pub struct MultiplayerManager {
     pub players: [Player; 2],
     garbage_queue_time: usize,

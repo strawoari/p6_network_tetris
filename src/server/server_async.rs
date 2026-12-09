@@ -8,6 +8,7 @@ use axum::{
     },
     response::IntoResponse,
     routing::get,
+    serve::ListenerExt,
 };
 use futures_util::{SinkExt, StreamExt};
 use tokio::{
@@ -19,7 +20,7 @@ use tokio::{
 };
 
 use crate::{
-    client::client::{ClientCmd, GameResult},
+    client::client::ClientCmd,
     server::{
         leaderboard::Leaderboard,
         protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError},
@@ -86,7 +87,15 @@ impl AsyncServer {
         // Bind to the address of --port
         let addr = self.state.config.addr.clone();
         let listener = match tokio::net::TcpListener::bind(&addr).await {
-            Ok(listener) => listener,
+            Ok(listener) => {
+                // set no delay: https://docs.rs/axum/latest/axum/serve/trait.ListenerExt.html
+                listener.tap_io(|tcp_stream| {
+                    if let Err(err) = tcp_stream.set_nodelay(true) {
+                        eprintln!("failed to set TCP_NODELAY on incoming connection: {err:#}");
+                        return;
+                    }
+                })
+            }
             Err(err) => {
                 eprintln!("Failed to bind {}: {}", addr, err);
                 return;

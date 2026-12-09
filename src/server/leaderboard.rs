@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     fmt::Display,
-    fs::{File, OpenOptions, create_dir_all, read_to_string},
+    fs::{OpenOptions, create_dir_all, read_to_string},
     io::Write,
     path::PathBuf,
     str::FromStr,
@@ -151,6 +151,7 @@ impl Leaderboard {
 
     pub fn save_to_path(&mut self, path: &PathBuf) -> Result<(), LeaderboardError> {
         create_dir_all(path.parent().unwrap()).unwrap();
+        self.sort();
         let Ok(mut file) = OpenOptions::new().write(true).create(true).open(path) else {
             return Err(LeaderboardError::PathError);
         };
@@ -226,17 +227,21 @@ impl Leaderboard {
         Ok(())
     }
 
+    fn sort(&mut self) {
+        self.leaderboard
+            .sort_by((|lhs, rhs| rhs.elo.total_cmp(&lhs.elo)));
+        for (idx, line) in self.leaderboard.iter().enumerate() {
+            if let Some(old_idx) = self.lookup_table.get_mut(&line.username) {
+                *old_idx = idx;
+            }
+        }
+        self.dirty = false;
+    }
+
     pub fn show(&mut self) -> String {
         // if dirty, sort in descending order
         if self.dirty == true {
-            self.leaderboard
-                .sort_by((|lhs, rhs| rhs.elo.total_cmp(&lhs.elo)));
-            for (idx, line) in self.leaderboard.iter().enumerate() {
-                if let Some(old_idx) = self.lookup_table.get_mut(&line.username) {
-                    *old_idx = idx;
-                }
-            }
-            self.dirty = false;
+            self.sort();
         }
 
         self.leaderboard

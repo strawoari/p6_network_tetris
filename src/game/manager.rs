@@ -28,6 +28,7 @@ pub struct StepOutcome {
     pub locked: bool,
 }
 
+#[derive(Debug)]
 pub struct GameManager {
     rx: Receiver<TetrisAction>,
     /// Frames elapsed since the current piece was last forced down by gravity.
