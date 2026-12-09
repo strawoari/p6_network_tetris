@@ -67,4 +67,9 @@ impl MultiProcServer {
             config
         })
     }
+
+    pub fn run_server() {
+        // block on poll 
+        // when poll wakes up handle the tokens that are ready
+    }
 }
