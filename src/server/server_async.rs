@@ -1,27 +1,19 @@
 use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-    str::FromStr,
-    sync::Arc,
+    collections::HashSet, path::{Path, PathBuf}, str::FromStr, sync::Arc,
 };
 
 use axum::{
-    Router,
-    extract::{
+    Router, extract::{
         State, WebSocketUpgrade,
         ws::{Message, WebSocket},
-    },
-    response::IntoResponse,
-    routing::get,
-    serve::ListenerExt,
+    }, response::IntoResponse, routing::get, serve::{Listener, ListenerExt},
 };
 use futures_util::{SinkExt, StreamExt};
 use tokio::{
-    sync::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::{
         Mutex,
         mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
-    },
-    time,
+    }, time,
 };
 
 use crate::{
@@ -102,21 +94,22 @@ impl AsyncServer {
     }
 
     pub async fn launch(&self) {
-        let app = Router::new()
-            .route("/ws", get(Self::ws_handler))
-            .with_state(Arc::clone(&self.state));
+        // let app = Router::new()
+        //     .route("/ws", get(Self::ws_handler))
+        //     .with_state(Arc::clone(&self.state));
 
         // Bind to the address of --port
         let addr = self.state.config.addr.clone();
         let listener = match tokio::net::TcpListener::bind(&addr).await {
             Ok(listener) => {
                 // set no delay: https://docs.rs/axum/latest/axum/serve/trait.ListenerExt.html
-                listener.tap_io(|tcp_stream| {
-                    if let Err(err) = tcp_stream.set_nodelay(true) {
-                        eprintln!("failed to set TCP_NODELAY on incoming connection: {err:#}");
-                        return;
-                    }
-                })
+                // listener.tap_io(|tcp_stream| {
+                //     if let Err(err) = tcp_stream.set_nodelay(true) {
+                //         eprintln!("failed to set TCP_NODELAY on incoming connection: {err:#}");
+                //         return;
+                //     }
+                // })
+                listener
             }
             Err(err) => {
                 eprintln!("Failed to bind {}: {}", addr, err);
@@ -135,17 +128,34 @@ impl AsyncServer {
             }
         }
 
-        axum::serve(listener, app).await.unwrap();
+        // axum::serve(listener, app).await.unwrap();
+
+        // replace websocket with tcp stream
+        loop {
+            // tokio TcpListener uses accept rather than incoming
+            let Ok((stream, _)) = listener.accept().await else {
+                continue;
+            };
+            stream.set_nodelay(true);
+
+            let state_clone = Arc::clone(&self.state);
+
+            tokio::spawn(
+                async move {
+                    Self::handle_socket(stream, state_clone).await;
+                }
+            );
+        }
     }
 
     /// Upgrade to websocket
-    async fn ws_handler(
-        ws: WebSocketUpgrade,
-        State(state): State<Arc<AsyncServerState>>,
-    ) -> impl IntoResponse {
-        ws.on_failed_upgrade(|error| eprintln!("Error upgrading websocket: {}", error))
-            .on_upgrade(move |socket| Self::handle_socket(socket, state))
-    }
+    // async fn ws_handler(
+    //     ws: WebSocketUpgrade,
+    //     State(state): State<Arc<AsyncServerState>>,
+    // ) -> impl IntoResponse {
+    //     ws.on_failed_upgrade(|error| eprintln!("Error upgrading websocket: {}", error))
+    //         .on_upgrade(move |socket| Self::handle_socket(socket, state))
+    // }
 
     /// When game has not started:
     /// server -> [channel tx] -> relay -> [server ws tx] ->
@@ -158,9 +168,13 @@ impl AsyncServer {
     ///
     /// This design is to make sure all send and recv in game match
     /// won't block game match (so it can record time correctly)
-    async fn handle_socket(socket: WebSocket, state: Arc<AsyncServerState>) {
+    async fn handle_socket(socket: TcpStream, state: Arc<AsyncServerState>) {
         // web socket stream
-        let (mut ws_tx, mut ws_rx) = socket.split();
+        // let (mut ws_tx, mut ws_rx) = socket.split();
+
+        // tcp reader and writer
+        let (mut tcp_reader, mut tcp_writer) = socket.into_split();
+        let mut reader = BufReader::new(tcp_reader);
 
         let (client_tx, mut client_rx) = unbounded_channel::<String>();
 
@@ -168,7 +182,7 @@ impl AsyncServer {
         let relay = tokio::spawn(async move {
             while let Some(msg) = client_rx.recv().await {
                 // relay message
-                if ws_tx.send(msg.into()).await.is_err() {
+                if tcp_writer.write_all(&msg.into_bytes()).await.is_err() {
                     break;
                 }
             }
@@ -179,11 +193,15 @@ impl AsyncServer {
         // username while this socket sits in the matchmaking queue
         let mut queued_username: Option<String> = None;
 
-        while let Some(Ok(msg)) = ws_rx.next().await {
-            match msg {
-                Message::Text(text) => {
-                    let Ok(cmd) = ClientCmd::from_str(text.trim()) else {
-                        eprintln!("Invalid client cmd: {}", text);
+        let mut line = String::new();
+
+        loop {
+            line.clear();
+            match reader.read_line(&mut line).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let Ok(cmd) = ClientCmd::from_str(line.trim()) else {
+                        eprintln!("Invalid client cmd: {}", line.trim());
                         continue;
                     };
 
@@ -306,8 +324,6 @@ impl AsyncServer {
                         }
                     };
                 }
-                Message::Close(_) => break,
-                Message::Binary(_) | Message::Ping(_) | Message::Pong(_) => {}
             }
         }
         // A bot that disconnects while queued leaves the matchmaking queue.
