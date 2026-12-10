@@ -2,7 +2,7 @@ use std::{
     cmp::Reverse,
     collections::BinaryHeap,
     fs::write,
-    io::{BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, Write},
     net::TcpStream,
     str::FromStr,
     sync::{
