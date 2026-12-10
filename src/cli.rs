@@ -12,6 +12,7 @@ use crate::{
     client::client::{Client, ClientCmd},
     game::setting::set_resources_dir,
     server::server::{ServerCmd, ServerConfig, ServerMode, valid_username},
+    server::server_multiprocess::{MultiProcessServer, run_worker},
 };
 
 pub const DEFAULT_PORT: u16 = 1234;
@@ -38,7 +39,12 @@ pub struct ClientArgs {
 pub fn run_cli(role: CliRole, args: Vec<String>) -> ExitCode {
     let result = match role {
         CliRole::Server => {
-            parse_server_args(args).and_then(|(mode, config)| run_server(mode, config))
+            // game worker tag
+            if args.first().is_some_and(|arg| arg == "--game-worker") {
+                run_worker(&args[1..])
+            } else {
+                parse_server_args(args).and_then(|(mode, config)| run_server(mode, config))
+            }
         }
         CliRole::Client => parse_client_args(args).and_then(run_client_blocking),
     };
@@ -163,6 +169,13 @@ fn run_server(mode: ServerMode, config: ServerConfig) -> Result<(), String> {
         config.resources.display(),
         config.max_game_ticks,
     );
+
+    if mode == ServerMode::MultiProcess {
+        return MultiProcessServer::with_config(config)
+            .map_err(|err| format!("cannot start multi-process server: {err}"))?
+            .launch()
+            .map_err(|err| format!("multi-process server failed: {err}"));
+    }
 
     let runtime = tokio::runtime::Runtime::new()
         .map_err(|err| format!("cannot start async runtime: {err}"))?;
