@@ -1,15 +1,23 @@
 use std::{
-    cmp::Reverse, collections::BinaryHeap, fs::write, io::{BufRead, BufReader, Write}, net::TcpStream, str::FromStr, sync::{
+    cmp::Reverse,
+    collections::BinaryHeap,
+    fs::write,
+    io::{BufRead, BufReader, Write},
+    net::TcpStream,
+    str::FromStr,
+    sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering},
         mpsc::{Receiver, Sender, TryRecvError, channel},
-    }, thread::spawn, time::{Duration, Instant},
+    },
+    thread::spawn,
+    time::{Duration, Instant},
 };
 
 use crate::{
     client::client::ClientCmd,
     server::{
-        game_match::{self, GameMatch, MatchResult},
+        game_match::{GameMatch, MatchResult},
         leaderboard::{LEADERBOARD_SAVE_PATH, Leaderboard},
         protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError},
         server::{ServerCmd, ServerConfig, TICK_RATE, valid_username},
@@ -26,8 +34,6 @@ struct MultiThreadedServerState {
     pub config: ServerConfig,
     // manages all matches
     tickers: Mutex<Vec<Ticker>>,
-    // sender to send match to ticker
-    tx: Sender<GameMatch<MultiThreadedSender, MultiThreadedReceiver>>,
 }
 
 impl MultiThreadedServerState {
@@ -210,7 +216,6 @@ impl MultiThreadedServer {
     }
 
     pub fn with_config(config: ServerConfig) -> Self {
-        let (tx, rx) = channel();
         let mut tickers = Vec::with_capacity(MAX_MATCH_WORKER);
 
         for _ in 0..MAX_MATCH_WORKER {
@@ -224,7 +229,6 @@ impl MultiThreadedServer {
                 waiting_list: Mutex::new(WaitingList::new()),
                 config,
                 tickers: Mutex::new(tickers),
-                tx,
             }),
         }
     }
@@ -246,17 +250,7 @@ impl MultiThreadedServer {
                 continue;
             };
             // send messages as soon as possible
-            stream.set_nodelay(true);
-
-            // let ws;
-
-            // match accept(stream) {
-            //     Ok(socket) => ws = socket,
-            //     Err(error) => {
-            //         eprintln!("Error upgrading websocket: {}", error.to_string());
-            //         continue;
-            //     }
-            // };
+            let _ = stream.set_nodelay(true);
 
             let state_clone = Arc::clone(&self.state);
             spawn(move || Self::handle_socket(stream, state_clone));
@@ -285,7 +279,7 @@ impl MultiThreadedServer {
         let relay = spawn(move || {
             while let Ok(msg) = client_rx.recv() {
                 // relay message
-                if tcp_writer.write_all(&msg.into_bytes()).is_err() {
+                if tcp_writer.write_all(msg.as_bytes()).is_err() {
                     break;
                 }
             }
@@ -295,15 +289,15 @@ impl MultiThreadedServer {
         let mut match_tx = None;
         // username while this socket sits in the matchmaking queue
         let mut queued_username: Option<String> = None;
-        let mut line = String::new();
+        let mut buf = String::new();
 
         loop {
-            line.clear();
-            match tcp_reader.read_line(&mut line) {
+            buf.clear();
+            match tcp_reader.read_line(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
-                    let Ok(cmd) = ClientCmd::from_str(line.trim()) else {
-                        eprintln!("Invalid client cmd: {}", line);
+                    let Ok(cmd) = ClientCmd::from_str(buf.trim()) else {
+                        eprintln!("Invalid client cmd: {}", buf);
                         continue;
                     };
 
@@ -315,10 +309,10 @@ impl MultiThreadedServer {
                             if registered {
                                 // state.save_leaderboard();
                                 let response = ServerCmd::RegisterSuccess.to_string();
-                                client_tx.send(response);
+                                let _ = client_tx.send(response);
                             } else {
                                 let response = ServerCmd::Rejected.to_string();
-                                client_tx.send(response);
+                                let _ = client_tx.send(response);
                             }
                         }
                         ClientCmd::Leaderboard => {
@@ -327,7 +321,7 @@ impl MultiThreadedServer {
                             let lb_str = leaderboard.show(); // lb_str: leaderboard string
                             let response =
                                 format!("{}{}", ServerCmd::Leaderboard(len).to_string(), lb_str);
-                            client_tx.send(response);
+                            let _ = client_tx.send(response);
                         }
                         ClientCmd::MatchMake(username) => {
                             let (tx, rx) = channel();
@@ -338,24 +332,24 @@ impl MultiThreadedServer {
                             );
 
                             let mut waiting_list = state.waiting_list.lock().unwrap();
-                            if let Err(conn) = waiting_list.add(conn) {
-                                client_tx.send(ServerCmd::Rejected.to_string());
+                            if let Err(_conn) = waiting_list.add(conn) {
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
                                 continue;
                             }
 
                             // Successfully add to waiting list
                             match_tx = Some(tx);
                             queued_username = Some(username);
-                            client_tx.send(ServerCmd::Queuing.to_string());
+                            let _ = client_tx.send(ServerCmd::Queuing.to_string());
 
                             // Pair
-                            if let Some(mut game_match) = waiting_list.try_pair(&state.config) {
+                            if let Some(game_match) = waiting_list.try_pair(&state.config) {
                                 drop(waiting_list); // unlock
 
                                 // You are p2, you should send game_match to ticker
                                 let state_clone = Arc::clone(&state);
                                 spawn(move || {
-                                    game_match.init();
+                                    let _ = game_match.init();
 
                                     let mut tickers = state_clone.tickers.lock().unwrap();
                                     // use Ordering::Relaxed because we don't need workload to be so balanced
@@ -394,10 +388,10 @@ impl MultiThreadedServer {
                                 if tx.send(cmd.to_string()).is_err() {
                                     // in case of game match accidentally exit
                                     match_tx = None;
-                                    client_tx.send(ServerCmd::Rejected.to_string());
+                                    let _ = client_tx.send(ServerCmd::Rejected.to_string());
                                 }
                             } else {
-                                client_tx.send(ServerCmd::Rejected.to_string());
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
                             };
                         }
                     };

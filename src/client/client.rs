@@ -1,8 +1,9 @@
 use std::{fmt::Display, io, str::FromStr};
 
-use futures_util::{SinkExt, StreamExt};
-use tokio::net::TcpStream;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::TcpStream,
+};
 
 use crate::{
     bot::bot::TetrisAction, client::client_conn::ClientConn, server::protocol::ProtocolError,
@@ -102,27 +103,27 @@ pub enum ClientError {
 // Connection to server
 pub struct Client {
     pub username: String,
-    ws_stream: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    tcp_stream: BufReader<TcpStream>,
 }
 
 impl Client {
     /// Web socket. Demo: https://github.coecis.cornell.edu/cs4414-f26/demo-sse-ws
     /// and https://medium.com/@itsuki.enjoy/rust-websocket-with-axum-for-realtime-communications-49a93468268f
     pub async fn register(server_addr: &str, username: &str) -> io::Result<Self> {
-        let addr = format!("ws://{}/ws", server_addr);
-        let Ok((ws_stream, _response)) = connect_async(addr).await else {
+        let Ok(tcp_stream) = TcpStream::connect(server_addr).await else {
             return Err(io::Error::from(io::ErrorKind::NotConnected));
         };
+        let _ = tcp_stream.set_nodelay(true);
 
         // let config = PathBuf::from("resources");
         Ok(Self {
             username: String::from(username),
-            ws_stream,
+            tcp_stream: BufReader::new(tcp_stream),
         })
     }
 
-    pub fn matchmake(&mut self) -> io::Result<ClientConn> {
-        Ok(ClientConn::new(&mut self.ws_stream))
+    pub fn matchmake(&mut self) -> io::Result<ClientConn<'_>> {
+        Ok(ClientConn::new(&mut self.tcp_stream))
     }
 
     /// Only return the leaderboard string
@@ -141,27 +142,30 @@ impl Client {
 
     /// Sends e.g.`REGISTER ...`, `LEADERBOARD` to the server.
     pub async fn send_line(&mut self, line: &str) -> io::Result<()> {
-        self.ws_stream
-            .send(Message::Text(line.to_owned().into()))
+        let tcp_stream = self.tcp_stream.get_mut();
+        tcp_stream
+            .write_all(line.as_bytes())
             .await
-            .map_err(io::Error::other)
+            .map_err(io::Error::other)?;
+
+        // in case line doesn't end with '\n'
+        if !line.ends_with('\n') {
+            tcp_stream
+                .write_all(b"\n")
+                .await
+                .map_err(io::Error::other)?;
+        }
+        Ok(())
     }
 
     /// Waits for the next text message from the server and return it.
     /// Return NotConnected if the server closes connection.
     pub async fn recv_line(&mut self) -> io::Result<String> {
-        loop {
-            let Some(msg) = self.ws_stream.next().await else {
-                return Err(io::Error::from(io::ErrorKind::NotConnected));
-            };
-            match msg {
-                Ok(Message::Text(text)) => return Ok(text.as_str().to_owned()),
-                Ok(Message::Close(_)) => {
-                    return Err(io::Error::from(io::ErrorKind::NotConnected));
-                }
-                Ok(_) => continue,
-                Err(err) => return Err(io::Error::other(err)),
-            }
+        let mut buf = String::new();
+        match self.tcp_stream.read_line(&mut buf).await {
+            Ok(0) => Err(io::Error::from(io::ErrorKind::NotConnected)),
+            Ok(_) => Ok(buf),
+            Err(err) => Err(io::Error::other(err)),
         }
     }
 }
