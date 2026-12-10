@@ -1,8 +1,9 @@
 use std::{io, str::FromStr};
 
-use futures_util::{SinkExt, StreamExt};
-use tokio::net::TcpStream;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, tungstenite::Message};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::TcpStream,
+};
 
 use crate::{
     bot::bot::MultiPlayerBot,
@@ -16,16 +17,16 @@ pub struct ClientConn<'a> {
     player: Option<u8>,
     frame: u32,
     pub(crate) status: ClientStatus,
-    ws_stream: &'a mut WebSocketStream<MaybeTlsStream<TcpStream>>,
+    tcp_stream: &'a mut BufReader<TcpStream>,
 }
 
 impl<'a> ClientConn<'a> {
-    pub fn new(ws_stream: &'a mut WebSocketStream<MaybeTlsStream<TcpStream>>) -> Self {
+    pub fn new(tcp_stream: &'a mut BufReader<TcpStream>) -> Self {
         Self {
             frame: 0,
             player: None,
             status: ClientStatus::Pending,
-            ws_stream,
+            tcp_stream,
         }
     }
 
@@ -38,13 +39,15 @@ impl<'a> ClientConn<'a> {
         let mut make_bot = Some(make_bot);
         let mut bot: Option<B> = None;
         let mut result: Option<GameResult> = None;
-        while let Some(frame_res) = self.ws_stream.next().await {
-            let Ok(msg) = frame_res else {
-                return Err(io::Error::from(io::ErrorKind::NotConnected));
-            };
-            match msg {
-                Message::Text(txt) => {
-                    let Ok(cmd) = ClientConn::parse(txt.as_str()) else {
+        let mut buf = String::new();
+
+        loop {
+            buf.clear();
+            match self.tcp_stream.read_line(&mut buf).await {
+                Ok(0) => break, // EOF: server closed connection
+                Err(_) => return Err(io::Error::from(io::ErrorKind::NotConnected)),
+                Ok(_) => {
+                    let Ok(cmd) = ClientConn::parse(buf.as_str()) else {
                         // Ignore lines this client cannot parse.
                         continue;
                     };
@@ -99,8 +102,9 @@ impl<'a> ClientConn<'a> {
 
                     if let Some(response) = response {
                         if self
-                            .ws_stream
-                            .send(Message::Text(response.to_string().into()))
+                            .tcp_stream
+                            .get_mut()
+                            .write_all(response.to_string().as_bytes())
                             .await
                             .is_err()
                         {
@@ -108,8 +112,6 @@ impl<'a> ClientConn<'a> {
                         }
                     }
                 }
-                Message::Close(_) => break,
-                _ => {}
             }
         }
         result.ok_or(io::Error::other("connection closed before GAME_OVER"))

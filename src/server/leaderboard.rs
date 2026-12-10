@@ -206,7 +206,7 @@ impl Leaderboard {
             let Some(idx) = self.lookup_table.get(usernames[i]) else {
                 return Err(LeaderboardError::UpdateError);
             };
-            let Some(line) = self.leaderboard.get(*idx) else {
+            let Some(_line) = self.leaderboard.get(*idx) else {
                 return Err(LeaderboardError::UpdateError);
             };
             idxs[i] = *idx;
@@ -233,7 +233,7 @@ impl Leaderboard {
 
     fn sort(&mut self) {
         self.leaderboard
-            .sort_by((|lhs, rhs| rhs.elo.total_cmp(&lhs.elo)));
+            .sort_by(|lhs, rhs| rhs.elo.total_cmp(&lhs.elo));
         for (idx, line) in self.leaderboard.iter().enumerate() {
             if let Some(old_idx) = self.lookup_table.get_mut(&line.username) {
                 *old_idx = idx;

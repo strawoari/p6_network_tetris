@@ -426,7 +426,7 @@ impl MultiPlayerBot for MultiBot {
     fn new_with_seed(config: &Path, seed: [u8; 16]) -> Self {
         // Create manager
         set_resources_dir(config.to_path_buf());
-        let settings = Settings::new(config.to_path_buf());
+        // let settings = Settings::new(config.to_path_buf());
         let manager = MultiplayerManager::new(seed);
         // Create Bot
         let bot = Bot::new(config, BotType::Multiplayer);
@@ -474,7 +474,7 @@ impl MultiPlayerBot for BadMultiBotHardDrop {
     fn new_with_seed(config: &Path, seed: [u8; 16]) -> Self {
         // Create manager
         set_resources_dir(config.to_path_buf());
-        let settings = Settings::new(config.to_path_buf());
+        // let settings = Settings::new(config.to_path_buf());
         let manager = MultiplayerManager::new(seed);
 
         Self { manager }
@@ -523,7 +523,7 @@ impl MultiPlayerBot for BadMultiBotEmpty {
     fn new_with_seed(config: &Path, seed: [u8; 16]) -> Self {
         // Create manager
         set_resources_dir(config.to_path_buf());
-        let settings = Settings::new(config.to_path_buf());
+        // let settings = Settings::new(config.to_path_buf());
         let manager = MultiplayerManager::new(seed);
 
         Self { manager }

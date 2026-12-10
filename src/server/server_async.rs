@@ -1,12 +1,18 @@
 use std::{
-    collections::HashSet, path::{Path, PathBuf}, str::FromStr, sync::Arc,
+    collections::HashSet,
+    path::{Path, PathBuf},
+    str::FromStr,
+    sync::Arc,
 };
 
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::TcpStream,
+    sync::{
         Mutex,
         mpsc::{UnboundedReceiver, UnboundedSender, error::TryRecvError, unbounded_channel},
-    }, time,
+    },
+    time,
 };
 
 use crate::{
@@ -94,16 +100,7 @@ impl AsyncServer {
         // Bind to the address of --port
         let addr = self.state.config.addr.clone();
         let listener = match tokio::net::TcpListener::bind(&addr).await {
-            Ok(listener) => {
-                // set no delay: https://docs.rs/axum/latest/axum/serve/trait.ListenerExt.html
-                // listener.tap_io(|tcp_stream| {
-                //     if let Err(err) = tcp_stream.set_nodelay(true) {
-                //         eprintln!("failed to set TCP_NODELAY on incoming connection: {err:#}");
-                //         return;
-                //     }
-                // })
-                listener
-            }
+            Ok(listener) => listener,
             Err(err) => {
                 eprintln!("Failed to bind {}: {}", addr, err);
                 return;
@@ -121,34 +118,21 @@ impl AsyncServer {
             }
         }
 
-        // axum::serve(listener, app).await.unwrap();
-
         // replace websocket with tcp stream
         loop {
             // tokio TcpListener uses accept rather than incoming
             let Ok((stream, _)) = listener.accept().await else {
                 continue;
             };
-            stream.set_nodelay(true);
+            let _ = stream.set_nodelay(true);
 
             let state_clone = Arc::clone(&self.state);
 
-            tokio::spawn(
-                async move {
-                    Self::handle_socket(stream, state_clone).await;
-                }
-            );
+            tokio::spawn(async move {
+                Self::handle_socket(stream, state_clone).await;
+            });
         }
     }
-
-    /// Upgrade to websocket
-    // async fn ws_handler(
-    //     ws: WebSocketUpgrade,
-    //     State(state): State<Arc<AsyncServerState>>,
-    // ) -> impl IntoResponse {
-    //     ws.on_failed_upgrade(|error| eprintln!("Error upgrading websocket: {}", error))
-    //         .on_upgrade(move |socket| Self::handle_socket(socket, state))
-    // }
 
     /// When game has not started:
     /// server -> [channel tx] -> relay -> [server ws tx] ->
@@ -162,9 +146,6 @@ impl AsyncServer {
     /// This design is to make sure all send and recv in game match
     /// won't block game match (so it can record time correctly)
     async fn handle_socket(stream: TcpStream, state: Arc<AsyncServerState>) {
-        // web socket stream
-        // let (mut ws_tx, mut ws_rx) = socket.split();
-
         // tcp reader and writer
         let (tcp_reader, mut tcp_writer) = stream.into_split();
         let mut tcp_reader = BufReader::new(tcp_reader);
@@ -175,7 +156,7 @@ impl AsyncServer {
         let relay = tokio::spawn(async move {
             while let Some(msg) = client_rx.recv().await {
                 // relay message
-                if tcp_writer.write_all(&msg.into_bytes()).await.is_err() {
+                if tcp_writer.write_all(msg.as_bytes()).await.is_err() {
                     break;
                 }
             }
@@ -186,15 +167,15 @@ impl AsyncServer {
         // username while this socket sits in the matchmaking queue
         let mut queued_username: Option<String> = None;
 
-        let mut line = String::new();
+        let mut buf = String::new();
 
         loop {
-            line.clear();
-            match tcp_reader.read_line(&mut line).await {
+            buf.clear();
+            match tcp_reader.read_line(&mut buf).await {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
-                    let Ok(cmd) = ClientCmd::from_str(line.trim()) else {
-                        eprintln!("Invalid client cmd: {}", line.trim());
+                    let Ok(cmd) = ClientCmd::from_str(buf.trim()) else {
+                        eprintln!("Invalid client cmd: {}", buf.trim());
                         continue;
                     };
 
@@ -206,10 +187,10 @@ impl AsyncServer {
                             if registered {
                                 // state.save_leaderboard().await;
                                 let response = ServerCmd::RegisterSuccess.to_string();
-                                client_tx.send(response);
+                                let _ = client_tx.send(response);
                             } else {
                                 let response = ServerCmd::Rejected.to_string();
-                                client_tx.send(response);
+                                let _ = client_tx.send(response);
                             }
                         }
                         ClientCmd::Leaderboard => {
@@ -218,7 +199,7 @@ impl AsyncServer {
                             let lb_str = leaderboard.show();
                             let response =
                                 format!("{}{}", ServerCmd::Leaderboard(len).to_string(), lb_str);
-                            client_tx.send(response);
+                            let _ = client_tx.send(response);
                         }
                         ClientCmd::MatchMake(username) => {
                             // Invalid / unregistered / already playing bots cannot enter the queue.
@@ -226,7 +207,7 @@ impl AsyncServer {
                                 state.leaderboard.lock().await.is_registered(&username);
                             let busy = state.in_game.lock().await.contains(&username);
                             if !valid_username(&username) || !registered || busy {
-                                client_tx.send(ServerCmd::Rejected.to_string());
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
                                 continue;
                             }
 
@@ -239,14 +220,14 @@ impl AsyncServer {
 
                             let mut waiting_list = state.waiting_list.lock().await;
                             if waiting_list.add(conn).is_err() {
-                                client_tx.send(ServerCmd::Rejected.to_string());
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
                                 continue;
                             }
 
                             // Successfully add to waiting list
                             match_tx = Some(tx);
                             queued_username = Some(username);
-                            client_tx.send(ServerCmd::Queuing.to_string());
+                            let _ = client_tx.send(ServerCmd::Queuing.to_string());
 
                             // Pair
                             if let Some(mut game_match) = waiting_list.try_pair(&state.config) {
@@ -309,10 +290,10 @@ impl AsyncServer {
                                 if tx.send(cmd.to_string()).is_err() {
                                     // in case of game match accidentally exit
                                     match_tx = None;
-                                    client_tx.send(ServerCmd::Rejected.to_string());
+                                    let _ = client_tx.send(ServerCmd::Rejected.to_string());
                                 }
                             } else {
-                                client_tx.send(ServerCmd::Rejected.to_string());
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
                             };
                         }
                     };
