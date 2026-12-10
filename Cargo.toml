@@ -17,6 +17,10 @@ path = "src/bin/tetris-server.rs"
 name = "tetris-client"
 path = "src/bin/tetris-client.rs"
 
+[[bin]]
+name = "load-generator"
+path = "src/bin/load-generator.rs"
+
 [dependencies]
 # axum = { version = "0.8.9", features = ["ws"] }
 # futures-util = "0.3.34"

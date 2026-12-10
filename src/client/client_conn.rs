@@ -114,7 +114,7 @@ impl<'a> ClientConn<'a> {
                 }
             }
         }
-        result.ok_or(io::Error::other("connection closed before GAME_OVER"))
+        result.ok_or(io::Error::other("connection closed before GAMEOVER"))
     }
 
     fn parse(txt: &str) -> Result<ServerCmd, ClientError> {
