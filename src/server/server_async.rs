@@ -2,13 +2,6 @@ use std::{
     collections::HashSet, path::{Path, PathBuf}, str::FromStr, sync::Arc,
 };
 
-use axum::{
-    Router, extract::{
-        State, WebSocketUpgrade,
-        ws::{Message, WebSocket},
-    }, response::IntoResponse, routing::get, serve::{Listener, ListenerExt},
-};
-use futures_util::{SinkExt, StreamExt};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader}, net::TcpStream, sync::{
         Mutex,
@@ -168,13 +161,13 @@ impl AsyncServer {
     ///
     /// This design is to make sure all send and recv in game match
     /// won't block game match (so it can record time correctly)
-    async fn handle_socket(socket: TcpStream, state: Arc<AsyncServerState>) {
+    async fn handle_socket(stream: TcpStream, state: Arc<AsyncServerState>) {
         // web socket stream
         // let (mut ws_tx, mut ws_rx) = socket.split();
 
         // tcp reader and writer
-        let (mut tcp_reader, mut tcp_writer) = socket.into_split();
-        let mut reader = BufReader::new(tcp_reader);
+        let (tcp_reader, mut tcp_writer) = stream.into_split();
+        let mut tcp_reader = BufReader::new(tcp_reader);
 
         let (client_tx, mut client_rx) = unbounded_channel::<String>();
 
@@ -197,7 +190,7 @@ impl AsyncServer {
 
         loop {
             line.clear();
-            match reader.read_line(&mut line).await {
+            match tcp_reader.read_line(&mut line).await {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
                     let Ok(cmd) = ClientCmd::from_str(line.trim()) else {

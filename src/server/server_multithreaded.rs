@@ -1,19 +1,10 @@
 use std::{
-    cmp::Reverse,
-    collections::BinaryHeap,
-    fs::write,
-    net::TcpStream,
-    str::FromStr,
-    sync::{
-        Arc, Condvar, Mutex, WaitTimeoutResult,
+    cmp::Reverse, collections::BinaryHeap, fs::write, io::{BufRead, BufReader, Write}, net::TcpStream, str::FromStr, sync::{
+        Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering},
         mpsc::{Receiver, Sender, TryRecvError, channel},
-    },
-    thread::spawn,
-    time::{Duration, Instant},
+    }, thread::spawn, time::{Duration, Instant},
 };
-
-use tungstenite::{Message, WebSocket, accept};
 
 use crate::{
     client::client::ClientCmd,
@@ -164,7 +155,7 @@ impl Ticker {
 
                 match matches.peek() {
                     Some(Reverse(m)) => {
-                        let duration = m.time - Instant::now();
+                        let duration = m.time.saturating_duration_since(Instant::now());
                         if duration > Duration::from_nanos(0) {
                             // wake up when new match comes or timeout
                             let (m, t) = matches_clone.0.wait_timeout(matches, duration).unwrap();
@@ -257,18 +248,18 @@ impl MultiThreadedServer {
             // send messages as soon as possible
             stream.set_nodelay(true);
 
-            let ws;
+            // let ws;
 
-            match accept(stream) {
-                Ok(socket) => ws = socket,
-                Err(error) => {
-                    eprintln!("Error upgrading websocket: {}", error.to_string());
-                    continue;
-                }
-            };
+            // match accept(stream) {
+            //     Ok(socket) => ws = socket,
+            //     Err(error) => {
+            //         eprintln!("Error upgrading websocket: {}", error.to_string());
+            //         continue;
+            //     }
+            // };
 
             let state_clone = Arc::clone(&self.state);
-            spawn(move || Self::handle_socket(ws, state_clone));
+            spawn(move || Self::handle_socket(stream, state_clone));
         }
     }
 
@@ -283,16 +274,18 @@ impl MultiThreadedServer {
     ///
     /// This design is to make sure all send and recv in game match
     /// won't block game match (so it can record time correctly)
-    fn handle_socket(socket: WebSocket<TcpStream>, state: Arc<MultiThreadedServerState>) {
+    fn handle_socket(stream: TcpStream, state: Arc<MultiThreadedServerState>) {
+        let Ok(mut tcp_writer) = stream.try_clone() else {
+            return;
+        };
+        let mut tcp_reader = BufReader::new(stream);
         let (client_tx, client_rx) = channel::<String>();
-        let socket = Arc::new(Mutex::new(socket));
-        let socket_clone = Arc::clone(&socket);
 
         // When a client connects to server, launch this write_task
         let relay = spawn(move || {
             while let Ok(msg) = client_rx.recv() {
                 // relay message
-                if socket_clone.lock().unwrap().send(msg.into()).is_err() {
+                if tcp_writer.write_all(&msg.into_bytes()).is_err() {
                     break;
                 }
             }
@@ -302,12 +295,15 @@ impl MultiThreadedServer {
         let mut match_tx = None;
         // username while this socket sits in the matchmaking queue
         let mut queued_username: Option<String> = None;
+        let mut line = String::new();
 
-        while let Ok(msg) = socket.lock().unwrap().read() {
-            match msg {
-                Message::Text(text) => {
-                    let Ok(cmd) = ClientCmd::from_str(text.trim()) else {
-                        eprintln!("Invalid client cmd: {}", text);
+        loop {
+            line.clear();
+            match tcp_reader.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let Ok(cmd) = ClientCmd::from_str(line.trim()) else {
+                        eprintln!("Invalid client cmd: {}", line);
                         continue;
                     };
 
@@ -406,14 +402,12 @@ impl MultiThreadedServer {
                         }
                     };
                 }
-                Message::Close(_) => break,
-                Message::Binary(_) | Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
             }
         }
 
         // drop tx and relay will exit loop. Then it can join
         drop(client_tx);
-        relay.join();
+        let _ = relay.join();
         if let Some(username) = queued_username {
             let _ = state.waiting_list.lock().unwrap().remove(&username);
         }
