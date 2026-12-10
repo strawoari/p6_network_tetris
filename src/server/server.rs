@@ -167,7 +167,7 @@ impl FromStr for ServerCmd {
                     p2_action: p2_action.try_into()?,
                 })
             }
-            "game_over" => match s.next() {
+            "gameover" => match s.next() {
                 Some("win") => Ok(Self::GameOver(GameResult::Win)),
                 Some("lose") => Ok(Self::GameOver(GameResult::Lose)),
                 Some("draw") => Ok(Self::GameOver(GameResult::Draw)),
@@ -195,7 +195,7 @@ impl Display for ServerCmd {
         match self {
             Self::Queuing => write!(f, "QUEUING\n"),
             Self::GameStart { player, seed } => write!(f, "GAME_START {} {}\n", player, seed),
-            Self::GameOver(result) => write!(f, "GAME_OVER {}\n", result.to_string()),
+            Self::GameOver(result) => write!(f, "GAMEOVER {}\n", result.to_string()),
             Self::Frame {
                 frame,
                 p1_action,

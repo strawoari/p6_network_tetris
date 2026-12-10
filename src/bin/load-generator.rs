@@ -1,0 +1,196 @@
+use std::{env, time::Duration};
+
+use tokio::{
+    io::{self, AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::TcpStream,
+    time::Instant,
+};
+
+const MATCH_RATIO: f32 = 0.95;
+const TEST_DURATION: Duration = Duration::from_hours(1);
+
+enum SuperLightClientStatus {
+    Idle,
+    InGame,
+}
+
+struct SuperLightClient {
+    username: String,
+    status: SuperLightClientStatus,
+    tcp_stream: BufReader<TcpStream>,
+    match_count: u32,
+}
+
+#[tokio::main]
+async fn main() {
+    let mut args = env::args().into_iter();
+    let _ = args.next();
+
+    let Some(server_addr) = args.next() else {
+        eprintln!(
+            "Usage: load-generator --server <host:port> [N]. Where N is number of generated clients."
+        );
+        return;
+    };
+    let Some(client_count) = args.next() else {
+        eprintln!(
+            "Usage: load-generator --server <host:port> [N]. Where N is number of generated clients."
+        );
+        return;
+    };
+    let Ok(client_count) = client_count.parse::<usize>() else {
+        eprintln!(
+            "Usage: load-generator --server <host:port> [N]. Where N is number of generated clients."
+        );
+        return;
+    };
+
+    let start = Instant::now();
+    let mut tasks = tokio::task::JoinSet::new();
+
+    for i in 0..client_count {
+        let server_addr = server_addr.clone();
+        tasks.spawn(async move {
+            // prevent large amount of connections at same time
+            tokio::time::sleep(Duration::from_millis(2 * i as u64)).await;
+
+            let Ok(mut client) =
+                SuperLightClient::new_with_name(&server_addr, Some(i.to_string())).await
+            else {
+                return Err(format!("client {i}: cannot connect"));
+            };
+
+            // `let` first, so the borrow of `client` ends before the match
+            let outcome = tokio::time::timeout(TEST_DURATION, client.launch()).await;
+            match outcome {
+                // ran for the whole test without errors
+                Err(_elapsed) => Ok(client.match_count),
+                Ok(Ok(())) => Ok(client.match_count),
+                Ok(Err(e)) => Err(format!("client {i} ({}): {e}", client.username)),
+            }
+        });
+    }
+
+    let mut failed = 0;
+    let mut game_matches = 0;
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok(Ok(m)) => game_matches += m,
+            Ok(Err(msg)) => {
+                failed += 1;
+                eprintln!("{msg}");
+            }
+            Err(e) => {
+                failed += 1;
+                eprintln!("task panicked: {e}");
+            }
+        }
+    }
+
+    println!(
+        "Launched {} clients, {} failed, {} matches in total, total time {:.1} s",
+        client_count,
+        failed,
+        game_matches,
+        start.elapsed().as_secs_f64()
+    );
+}
+
+impl SuperLightClient {
+    async fn new(server_addr: &str) -> Self {
+        Self::new_with_name(server_addr, None).await.unwrap()
+    }
+
+    async fn new_with_name(server_addr: &str, username: Option<String>) -> Result<Self, ()> {
+        let Ok(tcp_stream) = TcpStream::connect(server_addr).await else {
+            eprintln!("Cannot connect");
+            return Err(());
+        };
+        let _ = tcp_stream.set_nodelay(true);
+
+        let tcp_stream = BufReader::new(tcp_stream);
+        let username = match username {
+            Some(name) => name,
+            None => Self::random_name(),
+        };
+
+        Ok(Self {
+            username,
+            status: SuperLightClientStatus::Idle,
+            tcp_stream,
+            match_count: 0,
+        })
+    }
+
+    fn random_name() -> String {
+        // generate a random number as name
+        rand::random::<u64>().to_string()
+    }
+
+    async fn launch(&mut self) -> io::Result<()> {
+        // register
+        let mut buf = String::new();
+        let mut success = false;
+        let mut username = self.username.clone();
+
+        while !success {
+            self.tcp_stream
+                .write_all(format!("REGISTER {}", &username).as_bytes())
+                .await?;
+            buf.clear();
+            self.tcp_stream.read_line(&mut buf).await?;
+            if buf.trim().to_ascii_lowercase() == "ok" {
+                self.username = username.clone();
+                success = true;
+            } else {
+                // if fails, retry with random user name
+                username = Self::random_name();
+            }
+        }
+
+        loop {
+            match self.status {
+                SuperLightClientStatus::Idle => {
+                    // if idle, MATCH_RATIO chance start a match,
+                    // (1-MATCH_RATIO) chance ask for leaderboard
+                    if rand::random_range(0.0..1.0) < MATCH_RATIO {
+                        // game match
+                        self.status = SuperLightClientStatus::InGame;
+                        self.tcp_stream
+                            .write_all(format!("MATCHMAKE {}", &self.username).as_bytes())
+                            .await?;
+
+                        // QUEUING or ERR
+                        buf.clear();
+                        self.tcp_stream.read_line(&mut buf).await?;
+                    } else {
+                        // leaderboard
+                        self.tcp_stream.write_all("LEADERBOARD".as_bytes()).await?;
+                        buf.clear();
+                        self.tcp_stream.read_line(&mut buf).await?;
+                    }
+                }
+                SuperLightClientStatus::InGame => {
+                    buf.clear();
+                    self.tcp_stream.read_line(&mut buf).await?;
+                    let msg = buf.trim().to_ascii_lowercase();
+                    if msg.starts_with("game_start") || msg.starts_with("frame") {
+                        self.tcp_stream
+                            .write_all(format!("INPUT {}", Self::random_action()).as_bytes())
+                            .await?;
+                    } else if msg.starts_with("gameover") {
+                        // send nothing
+                        self.match_count += 1;
+                    } else {
+                        // do nothing
+                    }
+                }
+            }
+        }
+    }
+
+    fn random_action() -> u8 {
+        const ACTIONS: [u8; 7] = [b'C', b'W', b'L', b'R', b'D', b'H', b'E'];
+        ACTIONS[rand::random_range(0..7)]
+    }
+}

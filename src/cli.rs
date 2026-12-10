@@ -271,7 +271,7 @@ async fn run_client(args: ClientArgs) -> Result<(), String> {
                 .play(|seed| MultiBot::new_with_seed(&resources, seed))
                 .await
                 .map_err(|err| format!("game session failed: {err}"))?;
-            println!("GAME_OVER {result}");
+            println!("GAMEOVER {result}");
             Ok(())
         }
         ClientCmd::Input(_) => Err(
