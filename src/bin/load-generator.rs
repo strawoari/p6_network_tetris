@@ -23,8 +23,7 @@ struct SuperLightClient {
 
 #[tokio::main]
 async fn main() {
-    let mut args = env::args().into_iter();
-    let _ = args.next();
+    let mut args = env::args().into_iter().skip(2);
 
     let Some(server_addr) = args.next() else {
         eprintln!(
