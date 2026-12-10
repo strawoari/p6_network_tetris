@@ -4,7 +4,7 @@ version = "0.2.1"
 edition = "2024"
 # You will submit your project using cargo package which should 
 # build two binaries named tetris-server and tetris-client.
-# I think we can delete main.rs?
+# I think we can delete main.rs? -> Yeah!
 # Auto-discovery would still compile src/main.rs as a third binary,
 # so the targets are listed explicitly below.
 autobins = false
@@ -20,6 +20,7 @@ path = "src/bin/tetris-client.rs"
 [dependencies]
 axum = { version = "0.8.9", features = ["ws"] }
 futures-util = "0.3.34"
+mio = "1.2.5"
 rand = "0.10.3"
 rand_xoshiro = "0.8.1"
 serde_json = "1.0"

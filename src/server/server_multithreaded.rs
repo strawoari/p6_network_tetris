@@ -1,4 +1,3 @@
-use core::time;
 use std::{
     cmp::Reverse,
     collections::BinaryHeap,
@@ -14,11 +13,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tungstenite::{Message, WebSocket, accept, protocol::frame::coding::CloseCode::Status};
+use tungstenite::{Message, WebSocket, accept};
 
 use crate::{
-    client::client::{ClientCmd, GameResult},
-    game::tetromino::TetrisAction::S,
+    client::client::ClientCmd,
     server::{
         game_match::{self, GameMatch, MatchResult},
         leaderboard::{LEADERBOARD_SAVE_PATH, Leaderboard},

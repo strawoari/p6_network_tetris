@@ -422,6 +422,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20521a903f02b0a573cd6840e9d0a5a0cc043d361fe924092cd70f8556cc9c4a"
 dependencies = [
  "libc",
+ "log",
  "wasi",
  "windows-sys",
 ]
@@ -438,6 +439,7 @@ version = "0.2.1"
 dependencies = [
  "axum",
  "futures-util",
+ "mio",
  "rand 0.10.3",
  "rand_xoshiro",
  "serde",
