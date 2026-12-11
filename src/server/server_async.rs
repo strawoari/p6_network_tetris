@@ -34,18 +34,6 @@ struct AsyncServerState {
     pub config: ServerConfig,
 }
 
-impl AsyncServerState {
-    async fn save_leaderboard(&self) {
-        let snapshot = {
-            let mut leaderboard = self.leaderboard.lock().await;
-            leaderboard.show()
-        };
-        if let Err(err) = tokio::fs::write(LEADERBOARD_SAVE_PATH, snapshot).await {
-            eprintln!("tetris-server: cannot save leaderboard: {err}");
-        }
-    }
-}
-
 struct AsyncSender(UnboundedSender<String>);
 struct AsyncReceiver(UnboundedReceiver<String>);
 
@@ -185,7 +173,6 @@ impl AsyncServer {
                             let registered = valid_username(&username)
                                 && state.leaderboard.lock().await.register(username).is_ok();
                             if registered {
-                                state.save_leaderboard().await;
                                 let response = ServerCmd::RegisterSuccess.to_string();
                                 let _ = client_tx.send(response);
                             } else {
@@ -270,7 +257,6 @@ impl AsyncServer {
                                             [res.p1_result, res.p2_result],
                                         );
                                     }
-                                    state_clone.save_leaderboard().await;
 
                                     let mut in_game = state_clone.in_game.lock().await;
                                     for name in &names {

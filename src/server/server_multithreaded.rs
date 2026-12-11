@@ -28,18 +28,6 @@ struct MultiThreadedServerState {
     tickers: Mutex<Vec<Ticker>>,
 }
 
-impl MultiThreadedServerState {
-    fn save_leaderboard(&self) {
-        let snapshot = {
-            let mut leaderboard = self.leaderboard.lock().unwrap();
-            leaderboard.show()
-        };
-        if let Err(err) = write(LEADERBOARD_SAVE_PATH, snapshot) {
-            eprintln!("tetris-server: cannot save leaderboard: {err}");
-        }
-    }
-}
-
 #[derive(Debug)]
 struct MultiThreadedSender(Sender<String>);
 
@@ -299,7 +287,6 @@ impl MultiThreadedServer {
                             let registered = valid_username(&username)
                                 && state.leaderboard.lock().unwrap().register(username).is_ok();
                             if registered {
-                                state.save_leaderboard();
                                 let response = ServerCmd::RegisterSuccess.to_string();
                                 let _ = client_tx.send(response);
                             } else {
@@ -366,7 +353,6 @@ impl MultiThreadedServer {
                                         [&result.p1_username, &result.p2_username],
                                         [result.p1_result, result.p2_result],
                                     );
-                                    state_clone.save_leaderboard();
                                 });
                             } else {
                                 // You are p1, you should waite for opponent,
