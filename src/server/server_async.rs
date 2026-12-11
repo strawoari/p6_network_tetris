@@ -40,9 +40,8 @@ impl AsyncServerState {
             let mut leaderboard = self.leaderboard.lock().await;
             leaderboard.show()
         };
-        match tokio::fs::write(LEADERBOARD_SAVE_PATH, snapshot).await {
-            Ok(()) => {},
-            Err(_) => eprintln!("cannot save leaderboard"),
+        if let Err(err) = tokio::fs::write(LEADERBOARD_SAVE_PATH, snapshot).await {
+            eprintln!("tetris-server: cannot save leaderboard: {err}");
         }
     }
 }
@@ -121,27 +120,18 @@ impl AsyncServer {
 
         // replace websocket with tcp stream
         loop {
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => {
-                    println!("Shutting down async server...");
-                    break;
-                }
-                accepted = listener.accept() => {
-                    // tokio TcpListener uses accept rather than incoming
-                    let Ok((stream, _)) = accepted else {
-                        continue;
-                    };
-                    let _ = stream.set_nodelay(true);
+            // tokio TcpListener uses accept rather than incoming
+            let Ok((stream, _)) = listener.accept().await else {
+                continue;
+            };
+            let _ = stream.set_nodelay(true);
 
-                    let state_clone = Arc::clone(&self.state);
+            let state_clone = Arc::clone(&self.state);
 
-                    tokio::spawn(async move {
-                        Self::handle_socket(stream, state_clone).await;
-                    });
-                }
-            }
+            tokio::spawn(async move {
+                Self::handle_socket(stream, state_clone).await;
+            });
         }
-        self.state.save_leaderboard().await;
     }
 
     /// When game has not started:
@@ -195,7 +185,7 @@ impl AsyncServer {
                             let registered = valid_username(&username)
                                 && state.leaderboard.lock().await.register(username).is_ok();
                             if registered {
-                                // state.save_leaderboard().await;
+                                state.save_leaderboard().await;
                                 let response = ServerCmd::RegisterSuccess.to_string();
                                 let _ = client_tx.send(response);
                             } else {
@@ -280,7 +270,7 @@ impl AsyncServer {
                                             [res.p1_result, res.p2_result],
                                         );
                                     }
-                                    // state_clone.save_leaderboard().await;
+                                    state_clone.save_leaderboard().await;
 
                                     let mut in_game = state_clone.in_game.lock().await;
                                     for name in &names {
