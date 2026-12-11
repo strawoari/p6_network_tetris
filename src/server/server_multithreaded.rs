@@ -1,7 +1,6 @@
 use std::{
     cmp::Reverse,
     collections::BinaryHeap,
-    fs::write,
     io::{BufRead, BufReader, Write},
     net::TcpStream,
     path::PathBuf,
