@@ -59,13 +59,11 @@ async fn main() {
                 return Err(format!("client {i}: cannot connect"));
             };
 
-            // `let` first, so the borrow of `client` ends before the match
             let outcome = tokio::time::timeout(TEST_DURATION, client.launch()).await;
             match outcome {
-                // ran for the whole test without errors
-                Err(_elapsed) => Ok(client.match_count),
                 Ok(Ok(())) => Ok(client.match_count),
                 Ok(Err(e)) => Err(format!("client {i} ({}): {e}", client.username)),
+                Err(_elapsed) => Ok(client.match_count),
             }
         });
     }
@@ -122,74 +120,81 @@ impl SuperLightClient {
     }
 
     fn random_name() -> String {
-        // generate a random number as name
         rand::random::<u64>().to_string()
     }
 
-    async fn launch(&mut self) -> io::Result<()> {
-        // register
-        let mut buf = String::new();
-        let mut success = false;
-        let mut username = self.username.clone();
+    async fn send(&mut self, line: &str) -> io::Result<()> {
+        self.tcp_stream
+            .write_all(format!("{line}\n").as_bytes())
+            .await
+    }
 
-        while !success {
-            self.tcp_stream
-                .write_all(format!("REGISTER {}", &username).as_bytes())
-                .await?;
-            buf.clear();
-            self.tcp_stream.read_line(&mut buf).await?;
-            if buf.trim().to_ascii_lowercase() == "ok" {
-                self.username = username.clone();
-                success = true;
-            } else {
-                // if fails, retry with random user name
-                username = Self::random_name();
+    async fn read_msg(&mut self) -> io::Result<String> {
+        let mut buf = String::new();
+        if self.tcp_stream.read_line(&mut buf).await? == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "server closed the connection",
+            ));
+        }
+        Ok(buf.trim().to_ascii_lowercase())
+    }
+
+    async fn launch(&mut self) -> io::Result<()> {
+        // register, if the name is taken, retry with a random one
+        let mut username = self.username.clone();
+        loop {
+            self.send(&format!("REGISTER {username}")).await?;
+            if self.read_msg().await? == "ok" {
+                self.username = username;
+                break;
             }
+            username = Self::random_name();
         }
 
         loop {
             match self.status {
                 SuperLightClientStatus::Idle => {
-                    // if idle, MATCH_RATIO chance start a match,
-                    // (1-MATCH_RATIO) chance ask for leaderboard
                     if rand::random_range(0.0..1.0) < MATCH_RATIO {
-                        // game match
-                        self.status = SuperLightClientStatus::InGame;
-                        self.tcp_stream
-                            .write_all(format!("MATCHMAKE {}", &self.username).as_bytes())
-                            .await?;
+                        self.send(&format!("MATCHMAKE {}", self.username)).await?;
 
                         // QUEUING or ERR
-                        buf.clear();
-                        self.tcp_stream.read_line(&mut buf).await?;
+                        if self.read_msg().await?.starts_with("queuing") {
+                            self.status = SuperLightClientStatus::InGame;
+                        } else {
+                            tokio::time::sleep(Duration::from_millis(100)).await;
+                        }
                     } else {
-                        // leaderboard
-                        self.tcp_stream.write_all("LEADERBOARD".as_bytes()).await?;
-                        buf.clear();
-                        self.tcp_stream.read_line(&mut buf).await?;
+                        // "LEADERBOARD <n>" followed by exactly n lines
+                        self.send("LEADERBOARD").await?;
+                        let header = self.read_msg().await?;
+                        let n = header
+                            .split_whitespace()
+                            .nth(1)
+                            .and_then(|n| n.parse::<usize>().ok())
+                            .unwrap_or(0);
+                        for _ in 0..n {
+                            self.read_msg().await?;
+                        }
                     }
                 }
                 SuperLightClientStatus::InGame => {
-                    buf.clear();
-                    self.tcp_stream.read_line(&mut buf).await?;
-                    let msg = buf.trim().to_ascii_lowercase();
+                    let msg = self.read_msg().await?;
                     if msg.starts_with("game_start") || msg.starts_with("frame") {
-                        self.tcp_stream
-                            .write_all(format!("INPUT {}", Self::random_action()).as_bytes())
+                        self.send(&format!("INPUT {}", Self::random_action()))
                             .await?;
                     } else if msg.starts_with("gameover") {
-                        // send nothing
                         self.match_count += 1;
+                        self.status = SuperLightClientStatus::Idle;
                     } else {
-                        // do nothing
                     }
                 }
             }
         }
     }
 
-    fn random_action() -> u8 {
-        const ACTIONS: [u8; 7] = [b'C', b'W', b'L', b'R', b'D', b'H', b'E'];
-        ACTIONS[rand::random_range(0..7)]
+    fn random_action() -> char {
+        const ACTIONS: [char; 7] = ['C', 'W', 'L', 'R', 'D', 'H', 'E'];
+        ACTIONS[rand::random_range(0..ACTIONS.len())]
     }
 }
