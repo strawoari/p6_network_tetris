@@ -26,7 +26,7 @@ pub enum LeaderboardError {
 pub struct Leaderboard {
     leaderboard: Vec<LeaderboardLine>,
     lookup_table: HashMap<String, usize>,
-    dirty: bool,
+    // dirty: bool,
 }
 
 impl Display for Leaderboard {
@@ -58,7 +58,7 @@ impl FromStr for Leaderboard {
         Ok(Leaderboard {
             leaderboard,
             lookup_table,
-            dirty: false,
+            // dirty: false,
         })
     }
 }
@@ -135,7 +135,7 @@ impl Leaderboard {
         Leaderboard {
             leaderboard: Vec::new(),
             lookup_table: HashMap::new(),
-            dirty: false,
+            // dirty: false,
         }
     }
 
@@ -187,7 +187,8 @@ impl Leaderboard {
             losses: 0,
             draws: 0,
         });
-        self.dirty = true;
+        // self.dirty = true;
+        let _ = self.save_to_path(&PathBuf::from(LEADERBOARD_SAVE_PATH));
         Ok(())
     }
 
@@ -231,7 +232,8 @@ impl Leaderboard {
                 GameResult::Draw => line.draws += 1,
             };
         }
-        self.dirty = true;
+        // self.dirty = true;
+        let _ = self.save_to_path(&PathBuf::from(LEADERBOARD_SAVE_PATH));
         Ok(())
     }
 
@@ -243,14 +245,14 @@ impl Leaderboard {
                 *old_idx = idx;
             }
         }
-        self.dirty = false;
+        // self.dirty = false;
     }
 
     pub fn show(&mut self) -> String {
         // if dirty, sort in descending order
-        if self.dirty == true {
-            self.sort();
-        }
+        // if self.dirty == true {
+        //     self.sort();
+        // }
 
         self.leaderboard
             .iter()
