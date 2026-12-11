@@ -40,8 +40,9 @@ impl AsyncServerState {
             let mut leaderboard = self.leaderboard.lock().await;
             leaderboard.show()
         };
-        if let Err(err) = tokio::fs::write(LEADERBOARD_SAVE_PATH, snapshot).await {
-            eprintln!("tetris-server: cannot save leaderboard: {err}");
+        match tokio::fs::write(LEADERBOARD_SAVE_PATH, snapshot).await {
+            Ok(()) => {},
+            Err(_) => eprintln!("cannot save leaderboard"),
         }
     }
 }
@@ -120,18 +121,27 @@ impl AsyncServer {
 
         // replace websocket with tcp stream
         loop {
-            // tokio TcpListener uses accept rather than incoming
-            let Ok((stream, _)) = listener.accept().await else {
-                continue;
-            };
-            let _ = stream.set_nodelay(true);
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {
+                    println!("Shutting down async server...");
+                    break;
+                }
+                accepted = listener.accept() => {
+                    // tokio TcpListener uses accept rather than incoming
+                    let Ok((stream, _)) = accepted else {
+                        continue;
+                    };
+                    let _ = stream.set_nodelay(true);
 
-            let state_clone = Arc::clone(&self.state);
+                    let state_clone = Arc::clone(&self.state);
 
-            tokio::spawn(async move {
-                Self::handle_socket(stream, state_clone).await;
-            });
+                    tokio::spawn(async move {
+                        Self::handle_socket(stream, state_clone).await;
+                    });
+                }
+            }
         }
+        self.state.save_leaderboard().await;
     }
 
     /// When game has not started:

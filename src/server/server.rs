@@ -6,7 +6,7 @@ use crate::{
     server::{protocol::ProtocolError, server_async::AsyncServer},
 };
 
-const MAX_MESSAGES: usize = 3;
+// const MAX_MESSAGES: usize = 3;
 pub const TICK_RATE: u64 = 60; // 60 ticks / sec
 pub const LOCAL_ADDR: &str = "127.0.0.1:1234";
 

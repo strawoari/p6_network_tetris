@@ -9,7 +9,7 @@ use p6_network_tetris::{
 async fn client_test() {
     let mut client = Client::register("addr", "client_1").await.unwrap();
     let connection = client.matchmake().unwrap();
-    let result = connection
+    let _result = connection
         .play(|seed| MultiBot::new_with_seed(RESOURCES_DIR.get().unwrap().as_path(), seed))
         .await
         .unwrap();

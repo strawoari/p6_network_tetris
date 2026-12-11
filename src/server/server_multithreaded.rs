@@ -1,17 +1,9 @@
 use std::{
-    cmp::Reverse,
-    collections::BinaryHeap,
-    fs::write,
-    io::{self, BufRead, BufReader, Write},
-    net::TcpStream,
-    str::FromStr,
-    sync::{
+    cmp::Reverse, collections::BinaryHeap, fs::write, io::{BufRead, BufReader, Write}, net::TcpStream, path::PathBuf, str::FromStr, sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering},
         mpsc::{Receiver, Sender, TryRecvError, channel},
-    },
-    thread::spawn,
-    time::{Duration, Instant},
+    }, thread::spawn, time::{Duration, Instant},
 };
 
 use crate::{
@@ -105,7 +97,7 @@ impl Ord for WrappedMatch {
 enum TickerStatus {
     Pending,
     Running,
-    Terminated,
+    // Terminated,
 }
 
 #[derive(Debug)]
@@ -225,7 +217,7 @@ impl MultiThreadedServer {
 
         Self {
             state: Arc::new(MultiThreadedServerState {
-                leaderboard: Mutex::new(Leaderboard::new()),
+                leaderboard: Mutex::new(Leaderboard::from_path(&PathBuf::from(LEADERBOARD_SAVE_PATH))),
                 waiting_list: Mutex::new(WaitingList::new()),
                 config,
                 tickers: Mutex::new(tickers),
@@ -307,7 +299,7 @@ impl MultiThreadedServer {
                             let registered = valid_username(&username)
                                 && state.leaderboard.lock().unwrap().register(username).is_ok();
                             if registered {
-                                // state.save_leaderboard();
+                                state.save_leaderboard();
                                 let response = ServerCmd::RegisterSuccess.to_string();
                                 let _ = client_tx.send(response);
                             } else {
@@ -374,6 +366,7 @@ impl MultiThreadedServer {
                                         [&result.p1_username, &result.p2_username],
                                         [result.p1_result, result.p2_result],
                                     );
+                                    state_clone.save_leaderboard();
                                 });
                             } else {
                                 // You are p1, you should waite for opponent,
