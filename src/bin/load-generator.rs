@@ -1,6 +1,9 @@
 use std::{
     env,
-    sync::atomic::{AtomicU64, AtomicUsize, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
@@ -14,7 +17,7 @@ use tokio::{
 
 const MATCH_RATIO: f32 = 0.9;
 const TEST_DURATION: Duration = Duration::from_mins(30);
-/// Print sample message every 30 s
+/// Print sample messages every 30 s
 const STATE_SAMPLE_INTERVAL: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy)]
@@ -33,7 +36,16 @@ static STATE_COUNTS: [AtomicUsize; 3] = [
 static SAMPLE_SUMS: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 static SAMPLE_TOTAL: AtomicU64 = AtomicU64::new(0);
 
+/// Queue time of every game match
+static QUEUE_TIMES_MS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+/// [wins, losses, draws] of each client (bot)
+static RESULTS: Mutex<Vec<[u32; 3]>> = Mutex::new(Vec::new());
+/// number of placement matches
+const PLACEMENT_NUM: u32 = 5;
+
 struct SuperLightClient {
+    index: usize,
+    queued_time: Option<Instant>,
     username: String,
     status: SuperLightClientStatus,
     tcp_stream: BufReader<TcpStream>,
@@ -65,12 +77,51 @@ async fn main() {
 
     let start = Instant::now();
     let mut tasks = tokio::task::JoinSet::new();
+    *RESULTS.lock().unwrap() = vec![[0; 3]; client_count];
 
-    println!("STATE,elapsed_s,idle,queuing,playing,idle_pct,queuing_pct,playing_pct");
+    // gets results even uses ctrl-c
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            stop_early(start);
+        }
+    });
+    tokio::spawn(async move {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            term.recv().await;
+            stop_early(start);
+        }
+    });
+
+    println!(
+        "STATE,elapsed_seconds,idle,queuing,playing,idle_percentage,queuing_percentage,playing_percentage"
+    );
+    println!(
+        "QUEUE,elapsed_seconds,games_started,queue_milliseconds_percentile_50,queue_milliseconds_percentile_95,queue_milliseconds_maximum"
+    );
     let sampler = tokio::spawn(async move {
         let mut interval = tokio::time::interval(STATE_SAMPLE_INTERVAL);
+        let mut queue_seen = 0;
         loop {
             interval.tick().await;
+
+            // queue times
+            let mut recent: Vec<u32> = {
+                let all = QUEUE_TIMES_MS.lock().unwrap();
+                let recent = all[queue_seen..].to_vec();
+                queue_seen = all.len();
+                recent
+            };
+            recent.sort_unstable();
+            println!(
+                "QUEUE,{:.0},{},{},{},{}",
+                start.elapsed().as_secs_f64(),
+                recent.len(),
+                percentile(&recent, 0.50),
+                percentile(&recent, 0.95),
+                recent.last().copied().unwrap_or(0),
+            );
+
             let counts = STATE_COUNTS.each_ref().map(|c| c.load(Ordering::Relaxed));
             let total: usize = counts.iter().sum();
             if total == 0 {
@@ -80,16 +131,16 @@ async fn main() {
                 sum.fetch_add(count as u64, Ordering::Relaxed);
             }
             SAMPLE_TOTAL.fetch_add(total as u64, Ordering::Relaxed);
-            let pct = |n: usize| 100.0 * n as f64 / total as f64;
+            let percentage = |n: usize| 100.0 * n as f64 / total as f64;
             println!(
                 "STATE,{:.0},{},{},{},{:.1},{:.1},{:.1}",
                 start.elapsed().as_secs_f64(),
                 counts[0],
                 counts[1],
                 counts[2],
-                pct(counts[0]),
-                pct(counts[1]),
-                pct(counts[2]),
+                percentage(counts[0]),
+                percentage(counts[1]),
+                percentage(counts[2]),
             );
         }
     });
@@ -101,7 +152,7 @@ async fn main() {
             tokio::time::sleep(Duration::from_millis(3 * i as u64)).await;
 
             let Ok(mut client) =
-                SuperLightClient::new_with_name(&server_addr, Some(i.to_string())).await
+                SuperLightClient::new_with_name(&server_addr, Some(i.to_string()), i).await
             else {
                 return Err(format!("client {i}: cannot connect"));
             };
@@ -141,7 +192,24 @@ async fn main() {
         start.elapsed().as_secs_f64()
     );
 
-    // Whole-run average share of bots in each state (over all samples).
+    show_result();
+}
+
+fn stop_early(start: Instant) {
+    println!("Stopped early after {:.1} s", start.elapsed().as_secs_f64());
+    show_result();
+    std::process::exit(0);
+}
+
+fn percentile(sorted: &[u32], p: f64) -> u32 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let rank = (p * sorted.len() as f64).ceil() as usize;
+    sorted[rank.clamp(1, sorted.len()) - 1]
+}
+
+fn show_result() {
     let total = SAMPLE_TOTAL.load(Ordering::Relaxed).max(1) as f64;
     let avg = |i: usize| 100.0 * SAMPLE_SUMS[i].load(Ordering::Relaxed) as f64 / total;
     println!(
@@ -150,6 +218,68 @@ async fn main() {
         avg(1),
         avg(2),
     );
+
+    let mut queue = QUEUE_TIMES_MS.lock().unwrap().clone();
+    queue.sort_unstable();
+    let mean = if queue.is_empty() {
+        0.0
+    } else {
+        queue.iter().map(|&q| q as f64).sum::<f64>() / queue.len() as f64
+    };
+    println!("=== SUMMARY ===");
+    // println!("Queue Count={}", queue.len());
+    println!("Mean Queue Time (ms)={mean:.0}");
+    println!(
+        "p50 Queue Time (ms)={}",
+        percentile(&queue, 0.50)
+    );
+    println!(
+        "p95 Queue Time (ms)={}",
+        percentile(&queue, 0.95)
+    );
+    println!(
+        "p99 Queue Time (ms)={}",
+        percentile(&queue, 0.99)
+    );
+    println!(
+        "Max Queue Time (ms)={}",
+        queue.last().copied().unwrap_or(0)
+    );
+
+    // fun: how close each bot's win rate is to 50%.
+    // per bot: win rate = (wins + draws / 2) / games,
+    //          balance  = 1 - 2 * |win rate - 0.5|   (1 = exactly 50%, 0 = always wins or always loses)
+    // fun score = average balance over bots with at least PLACEMENT_NUM games
+    let results = RESULTS.lock().unwrap();
+    let (mut bots, mut balance_sum, mut games, mut draws) = (0u32, 0.0f64, 0u64, 0u64);
+    for &[w, l, d] in results.iter() {
+        let g = w + l + d;
+        games += u64::from(g);
+        draws += u64::from(d);
+        if g < PLACEMENT_NUM {
+            continue;
+        }
+        let win_rate = (w as f64 + d as f64 / 2.0) / g as f64;
+        balance_sum += 1.0 - 2.0 * (win_rate - 0.5).abs();
+        bots += 1;
+    }
+    println!("Games Played={games}"); // counted once per player
+    println!(
+        "Games per Bot={:.1}",
+        games as f64 / results.len().max(1) as f64
+    );
+    println!(
+        "Draw Percentage={:.1}",
+        100.0 * draws as f64 / games.max(1) as f64
+    );
+    println!(
+        "Fun Score={:.3}",
+        if bots > 0 {
+            balance_sum / bots as f64
+        } else {
+            0.0
+        }
+    );
 }
 
 impl SuperLightClient {
@@ -157,7 +287,11 @@ impl SuperLightClient {
     //     Self::new_with_name(server_addr, None).await.unwrap()
     // }
 
-    async fn new_with_name(server_addr: &str, username: Option<String>) -> Result<Self, ()> {
+    async fn new_with_name(
+        server_addr: &str,
+        username: Option<String>,
+        index: usize,
+    ) -> Result<Self, ()> {
         let Ok(tcp_stream) = TcpStream::connect(server_addr).await else {
             eprintln!("Cannot connect");
             return Err(());
@@ -173,6 +307,8 @@ impl SuperLightClient {
         // a connected bot starts out idle
         STATE_COUNTS[SuperLightClientStatus::Idle as usize].fetch_add(1, Ordering::Relaxed);
         Ok(Self {
+            index,
+            queued_time: None,
             username,
             status: SuperLightClientStatus::Idle,
             tcp_stream,
@@ -227,12 +363,15 @@ impl SuperLightClient {
             match self.status {
                 SuperLightClientStatus::Idle => {
                     if rand::random_range(0.0..1.0) < MATCH_RATIO {
+                        // queue time starts when MATCHMAKE is sent
+                        self.queued_time = Some(Instant::now());
                         self.send(&format!("MATCHMAKE {}", self.username)).await?;
 
                         // QUEUING or ERR
                         if self.read_msg().await?.starts_with("queuing") {
                             self.set_status(SuperLightClientStatus::Queuing);
                         } else {
+                            self.queued_time = None; // rejected: no queue time
                             tokio::time::sleep(Duration::from_millis(100)).await;
                         }
                     } else {
@@ -254,11 +393,27 @@ impl SuperLightClient {
                     if msg.starts_with("game_start") || msg.starts_with("frame") {
                         if msg.starts_with("game_start") {
                             self.set_status(SuperLightClientStatus::InGame);
+                            if let Some(queued_at) = self.queued_time.take() {
+                                let ms =
+                                    queued_at.elapsed().as_millis().min(u32::MAX as u128) as u32;
+                                QUEUE_TIMES_MS.lock().unwrap().push(ms);
+                            }
                         }
                         self.send(&format!("INPUT {}", Self::random_action()))
                             .await?;
                     } else if msg.starts_with("gameover") {
                         self.match_count += 1;
+                        let slot = match msg.split_whitespace().nth(1) {
+                            Some("win") => Some(0),
+                            Some("lose") => Some(1),
+                            Some("draw") => Some(2),
+                            _ => None,
+                        };
+                        if let Some(slot) = slot {
+                            if let Some(tally) = RESULTS.lock().unwrap().get_mut(self.index) {
+                                tally[slot] += 1;
+                            }
+                        }
                         self.set_status(SuperLightClientStatus::Idle);
                         tokio::time::sleep(Self::random_sleep_time(&mut rng)).await;
                     } else {

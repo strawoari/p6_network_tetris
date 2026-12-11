@@ -162,6 +162,13 @@ impl AsyncServer {
             match tcp_reader.read_line(&mut buf).await {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
+                    if match_tx
+                        .as_ref()
+                        .is_some_and(|tx: &UnboundedSender<String>| tx.is_closed())
+                    {
+                        // a match ends
+                        match_tx = None;
+                    }
                     let Ok(cmd) = ClientCmd::from_str(buf.trim()) else {
                         // invalid input
                         let _ = client_tx.send(ServerCmd::Rejected.to_string());
