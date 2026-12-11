@@ -277,13 +277,18 @@ impl MultiThreadedServer {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
                     let Ok(cmd) = ClientCmd::from_str(buf.trim()) else {
-                        eprintln!("Invalid client cmd: {}", buf);
+                        let _ = client_tx.send(ServerCmd::Rejected.to_string());
                         continue;
                     };
 
                     // serve
                     match cmd {
                         ClientCmd::Register(username) => {
+                            // if in game match
+                            if match_tx.is_some() {
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
+                                continue;
+                            }
                             let registered = valid_username(&username)
                                 && state.leaderboard.lock().unwrap().register(username).is_ok();
                             if registered {
@@ -295,6 +300,11 @@ impl MultiThreadedServer {
                             }
                         }
                         ClientCmd::Leaderboard => {
+                            // if in game match
+                            if match_tx.is_some() {
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
+                                continue;
+                            }
                             let mut leaderboard = state.leaderboard.lock().unwrap();
                             let len = leaderboard.len();
                             let lb_str = leaderboard.show(); // lb_str: leaderboard string
@@ -303,6 +313,11 @@ impl MultiThreadedServer {
                             let _ = client_tx.send(response);
                         }
                         ClientCmd::MatchMake(username) => {
+                            // if in game match
+                            if match_tx.is_some() {
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
+                                continue;
+                            }
                             let (tx, rx) = channel();
                             let conn = ServerConn::new(
                                 username.clone(),

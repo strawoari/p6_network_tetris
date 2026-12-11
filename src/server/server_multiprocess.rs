@@ -329,8 +329,14 @@ impl MultiProcessServer {
 
             let Ok(cmd) = ClientCmd::from_str(line.trim()) else {
                 eprintln!("Invalid client cmd: {}", line);
+                self.send_to_client(token, &ServerCmd::Rejected.to_string());
                 continue;
             };
+
+            let in_game = self
+                .current_clients
+                .get(&token)
+                .is_some_and(|client| client.game.is_some());
 
             match cmd {
                 ClientCmd::Register(username) => {
@@ -343,6 +349,10 @@ impl MultiProcessServer {
                     };
                     self.send_to_client(token, &response.to_string());
                 }
+                // NEW: LEADERBOARD during a game -> ERR
+                ClientCmd::Leaderboard if in_game => {
+                    self.send_to_client(token, &ServerCmd::Rejected.to_string());
+                }
                 ClientCmd::Leaderboard => {
                     let len = self.leaderboard.len();
                     let response = format!(
@@ -353,6 +363,9 @@ impl MultiProcessServer {
                     self.send_to_client(token, &response);
                 }
                 ClientCmd::MatchMake(username) => self.matchmake(token, username),
+                ClientCmd::Input(_) if !in_game => {
+                    self.send_to_client(token, &ServerCmd::Rejected.to_string());
+                }
                 ClientCmd::Input(action) => self.forward_input(token, action),
             }
         }
