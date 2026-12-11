@@ -171,7 +171,8 @@ impl Ticker {
                     })) => {
                         if let Ok(Some(result)) = game_match.tick() {
                             // game over: update the leaderboard here
-                            // (replaces the per-game thread that waited for the result)
+                            drop(matches);
+                            game_match.write_outputs();
                             let mut leaderboard =
                                 leaderboard.lock().unwrap_or_else(|e| e.into_inner());
                             let _ = leaderboard.update(
