@@ -25,13 +25,14 @@ pub enum ClientCmd {
 impl FromStr for ClientCmd {
     type Err = ProtocolError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let s = s.to_ascii_lowercase();
+        // cannot use to_ascii_lowercase, it will change usernames
+        // let s = s.to_ascii_lowercase();
         let mut s = s.trim().split_whitespace();
         let Some(cmd) = s.next() else {
             return Err(Self::Err::ParseServerCmdError);
         };
 
-        match cmd {
+        match cmd.to_ascii_lowercase().as_str() {
             "matchmake" => {
                 let Some(username) = s.next() else {
                     return Err(Self::Err::ParseServerCmdError);
@@ -81,7 +82,7 @@ pub enum ClientStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameResult {
     Win,
-    Lose,
+    Loss,
     Draw,
 }
 
@@ -89,7 +90,7 @@ impl Display for GameResult {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             GameResult::Win => write!(f, "WIN"),
-            GameResult::Lose => write!(f, "LOSE"),
+            GameResult::Loss => write!(f, "LOSS"),
             GameResult::Draw => write!(f, "DRAW"),
         }
     }

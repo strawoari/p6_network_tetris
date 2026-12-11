@@ -33,7 +33,7 @@ fn leaderboard_update_test() {
         leaderboard
             .update(
                 [p1.as_str(), p1.as_str()],
-                [GameResult::Win, GameResult::Lose]
+                [GameResult::Win, GameResult::Loss]
             )
             .is_err()
     );
@@ -58,7 +58,7 @@ fn leaderboard_update_test() {
     leaderboard
         .update(
             [p1.as_str(), p2.as_str()],
-            [GameResult::Win, GameResult::Lose],
+            [GameResult::Win, GameResult::Loss],
         )
         .unwrap();
     assert_eq!(
@@ -69,7 +69,7 @@ fn leaderboard_update_test() {
     leaderboard
         .update(
             [p1.as_str(), p2.as_str()],
-            [GameResult::Win, GameResult::Lose],
+            [GameResult::Win, GameResult::Loss],
         )
         .unwrap();
     println!("{}", leaderboard.show());
@@ -98,7 +98,7 @@ fn leaderboard_save_to_disk_test() {
     leaderboard
         .update(
             [p1.as_str(), p2.as_str()],
-            [GameResult::Win, GameResult::Lose],
+            [GameResult::Win, GameResult::Loss],
         )
         .unwrap();
     assert_eq!(

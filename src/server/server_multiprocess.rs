@@ -816,7 +816,7 @@ pub fn take_line(buf: &mut Vec<u8>) -> Option<String> {
 fn parse_game_result(word: &str) -> Option<GameResult> {
     match word.to_ascii_lowercase().as_str() {
         "win" => Some(GameResult::Win),
-        "lose" => Some(GameResult::Lose),
+        "loss" => Some(GameResult::Loss),
         "draw" => Some(GameResult::Draw),
         _ => None,
     }

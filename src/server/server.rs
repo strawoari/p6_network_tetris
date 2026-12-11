@@ -121,13 +121,14 @@ pub enum ServerCmd {
 impl FromStr for ServerCmd {
     type Err = ProtocolError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let s = s.to_ascii_lowercase();
+        // cannot use to_ascii_lowercase(), it will change username
+        // let s = s.to_ascii_lowercase();
         let mut s = s.trim().split_whitespace();
         let Some(cmd) = s.next() else {
             return Err(Self::Err::ParseServerCmdError);
         };
 
-        match cmd {
+        match cmd.to_ascii_lowercase().as_str() {
             "queuing" => Ok(Self::Queuing),
             "game_start" => {
                 let Some(player) = s.next() else {
@@ -168,9 +169,12 @@ impl FromStr for ServerCmd {
                 })
             }
             "gameover" => match s.next() {
-                Some("win") => Ok(Self::GameOver(GameResult::Win)),
-                Some("lose") => Ok(Self::GameOver(GameResult::Lose)),
-                Some("draw") => Ok(Self::GameOver(GameResult::Draw)),
+                Some(result) => match result.to_ascii_lowercase().as_str() {
+                    "win" => Ok(Self::GameOver(GameResult::Win)),
+                    "loss" => Ok(Self::GameOver(GameResult::Loss)),
+                    "draw" => Ok(Self::GameOver(GameResult::Draw)),
+                    _ => Err(Self::Err::ParseServerCmdError),
+                }
                 _ => Err(Self::Err::ParseServerCmdError),
             },
             "ok" => Ok(Self::RegisterSuccess),

@@ -160,8 +160,8 @@ where
 
         match self.manager.topped_out() {
             (false, false) => Ok(None),
-            (true, false) => Ok(Some(self.finish_with([GameResult::Lose, GameResult::Win]))),
-            (false, true) => Ok(Some(self.finish_with([GameResult::Win, GameResult::Lose]))),
+            (true, false) => Ok(Some(self.finish_with([GameResult::Loss, GameResult::Win]))),
+            (false, true) => Ok(Some(self.finish_with([GameResult::Win, GameResult::Loss]))),
             (true, true) => Ok(Some(self.finish_with([GameResult::Draw, GameResult::Draw]))),
         }
     }
@@ -203,9 +203,9 @@ where
 
     fn finish_disconnect(&self, loser: usize) -> MatchResult {
         let results = if loser == 0 {
-            [GameResult::Lose, GameResult::Win]
+            [GameResult::Loss, GameResult::Win]
         } else {
-            [GameResult::Win, GameResult::Lose]
+            [GameResult::Win, GameResult::Loss]
         };
         self.finish_with(results)
     }
