@@ -137,7 +137,7 @@ impl SuperLightClient {
                 "server closed the connection",
             ));
         }
-        Ok(buf.trim().to_ascii_lowercase())
+        Ok(buf.trim())
     }
 
     async fn launch(&mut self) -> io::Result<()> {

@@ -75,7 +75,7 @@ impl Into<TetrisAction> for &u8 {
 impl TryInto<TetrisAction> for &str {
     type Error = ProtocolError;
     fn try_into(self) -> Result<TetrisAction, Self::Error> {
-        match self {
+        match self.to_ascii_lowercase().as_str() {
             "c" => Ok(TetrisAction::C),
             "w" => Ok(TetrisAction::W),
             "l" => Ok(TetrisAction::L),

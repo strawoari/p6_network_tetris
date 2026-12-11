@@ -229,7 +229,7 @@ impl Leaderboard {
             line.elo = new_elos[i];
             match results[i] {
                 GameResult::Win => line.wins += 1,
-                GameResult::Lose => line.losses += 1,
+                GameResult::Loss => line.losses += 1,
                 GameResult::Draw => line.draws += 1,
             };
         }
@@ -269,7 +269,7 @@ impl Leaderboard {
             let score = match results[i] {
                 GameResult::Win => SCORES[0],
                 GameResult::Draw => SCORES[1],
-                GameResult::Lose => SCORES[2],
+                GameResult::Loss => SCORES[2],
             };
 
             let expected = 1.0 / (1.0 + 10.0_f64.powf((elos[1 - i] - elos[i]) / 400.0));

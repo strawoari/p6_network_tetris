@@ -200,7 +200,7 @@ fn line_buffer_waits_for_newline() {
 
 #[test]
 fn line_buffer_reads_several_lines() {
-    let mut buf = b"RESULT win lose\n".to_vec();
-    assert_eq!(take_line(&mut buf).as_deref(), Some("RESULT win lose"));
+    let mut buf = b"RESULT WIN LOSS\n".to_vec();
+    assert_eq!(take_line(&mut buf).as_deref(), Some("RESULT WIN LOSS"));
     assert!(buf.is_empty());
 }
