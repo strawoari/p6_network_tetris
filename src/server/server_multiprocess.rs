@@ -337,6 +337,7 @@ impl MultiProcessServer {
                     let registered =
                         valid_username(&username) && self.leaderboard.register(username).is_ok();
                     let response = if registered {
+                        let _ = self.leaderboard.save_to_path(&PathBuf::from(LEADERBOARD_SAVE_PATH));
                         ServerCmd::RegisterSuccess
                     } else {
                         ServerCmd::Rejected
@@ -740,6 +741,7 @@ impl MultiProcessServer {
         if let Some(result) = game.result {
             let usernames = [game.names[0].as_str(), game.names[1].as_str()];
             let _ = self.leaderboard.update(usernames, result);
+            let _ = self.leaderboard.save_to_path(&PathBuf::from(LEADERBOARD_SAVE_PATH));
         }
 
         for client_token in [game.p1, game.p2] {

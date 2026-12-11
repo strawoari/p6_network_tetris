@@ -152,7 +152,11 @@ impl Leaderboard {
     pub fn save_to_path(&mut self, path: &PathBuf) -> Result<(), LeaderboardError> {
         create_dir_all(path.parent().unwrap()).unwrap();
         self.sort();
-        let Ok(mut file) = OpenOptions::new().write(true).create(true).open(path) else {
+        let Ok(mut file) = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(path) else {
             return Err(LeaderboardError::PathError);
         };
         if file.write_all(self.show().as_bytes()).is_err() {
@@ -252,7 +256,7 @@ impl Leaderboard {
             .iter()
             .take(self.leaderboard.len())
             .enumerate()
-            .map(|(rank, line)| format!("{} {}\n", rank, line.to_string()))
+            .map(|(rank, line)| format!("{} {}\n", rank + 1, line.to_string()))
             .collect()
     }
 
@@ -273,11 +277,9 @@ impl Leaderboard {
     }
 }
 
-/// Save the leaderboard when leaderboard is dropped (don't run it when testing!)
-#[cfg(not(test))]
-impl Drop for Leaderboard {
-    fn drop(&mut self) {
-        self.save_to_path(&PathBuf::from(LEADERBOARD_SAVE_PATH))
-            .unwrap();
-    }
-}
+// impl Drop for Leaderboard {
+//     fn drop(&mut self) {
+//         self.save_to_path(&PathBuf::from(LEADERBOARD_SAVE_PATH))
+//             .unwrap();
+//     }
+// }
