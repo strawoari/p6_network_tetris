@@ -156,7 +156,8 @@ impl Leaderboard {
             .create(true)
             .write(true)
             .truncate(true)
-            .open(path) else {
+            .open(path)
+        else {
             return Err(LeaderboardError::PathError);
         };
         if file.write_all(self.show().as_bytes()).is_err() {

@@ -1,15 +1,24 @@
 use std::{
-    cmp::Reverse, collections::BinaryHeap, fs::write, io::{BufRead, BufReader, Write}, net::TcpStream, path::PathBuf, str::FromStr, sync::{
+    cmp::Reverse,
+    collections::BinaryHeap,
+    fs::write,
+    io::{BufRead, BufReader, Write},
+    net::TcpStream,
+    path::PathBuf,
+    str::FromStr,
+    sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicUsize, Ordering},
-        mpsc::{Receiver, Sender, TryRecvError, channel},
-    }, thread::spawn, time::{Duration, Instant},
+        mpsc::{Receiver, TryRecvError, channel},
+    },
+    thread::spawn,
+    time::{Duration, Instant},
 };
 
 use crate::{
     client::client::ClientCmd,
     server::{
-        game_match::{GameMatch, MatchResult},
+        game_match::GameMatch,
         leaderboard::{LEADERBOARD_SAVE_PATH, Leaderboard},
         protocol::{NonBlockingReceiver, NonBlockingSender, ProtocolError},
         server::{ServerCmd, ServerConfig, TICK_RATE, valid_username},
@@ -21,26 +30,26 @@ use crate::{
 const MAX_MATCH_WORKER: usize = 8;
 
 struct MultiThreadedServerState {
-    pub leaderboard: Mutex<Leaderboard>,
+    pub leaderboard: Arc<Mutex<Leaderboard>>, // shared with the tickers
     pub waiting_list: Mutex<WaitingList<MultiThreadedSender, MultiThreadedReceiver>>,
     pub config: ServerConfig,
     // manages all matches
     tickers: Mutex<Vec<Ticker>>,
 }
 
-#[derive(Debug)]
-struct MultiThreadedSender(Sender<String>);
+#[derive(Debug, Clone)]
+struct MultiThreadedSender(Arc<Mutex<TcpStream>>);
 
 #[derive(Debug)]
 struct MultiThreadedReceiver(Receiver<String>);
 
 impl NonBlockingSender for MultiThreadedSender {
+    /// blocks only when buffer is full
     fn send(&self, msg: String) -> Result<(), ProtocolError> {
-        if self.0.send(msg).is_err() {
-            Err(ProtocolError::ServerSendingMsgError)
-        } else {
-            Ok(())
-        }
+        let mut stream = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        stream
+            .write_all(msg.as_bytes())
+            .map_err(|_| ProtocolError::ServerSendingMsgError)
     }
 }
 
@@ -58,7 +67,7 @@ impl NonBlockingReceiver for MultiThreadedReceiver {
 struct WrappedMatch {
     time: Instant,
     game_match: GameMatch<MultiThreadedSender, MultiThreadedReceiver>,
-    tx: Sender<MatchResult>,
+    // tx: Sender<MatchResult>,
 }
 
 impl PartialEq for WrappedMatch {
@@ -108,16 +117,11 @@ impl Ticker {
         }
     }
 
-    fn add_match(
-        &mut self,
-        game_match: GameMatch<MultiThreadedSender, MultiThreadedReceiver>,
-        tx: Sender<MatchResult>,
-    ) {
+    fn add_match(&mut self, game_match: GameMatch<MultiThreadedSender, MultiThreadedReceiver>) {
         let mut matches = self.game_matches.1.lock().unwrap();
         matches.push(Reverse(WrappedMatch {
             time: Instant::now() + self.interval,
             game_match,
-            tx,
         }));
 
         if 0 == self.workload.fetch_add(1, Ordering::Release) {
@@ -125,7 +129,7 @@ impl Ticker {
         }
     }
 
-    fn run(&mut self) {
+    fn run(&mut self, leaderboard: Arc<Mutex<Leaderboard>>) {
         if self.status != TickerStatus::Pending {
             return;
         }
@@ -164,17 +168,23 @@ impl Ticker {
                     Some(Reverse(WrappedMatch {
                         time,
                         mut game_match,
-                        tx,
                     })) => {
                         if let Ok(Some(result)) = game_match.tick() {
-                            let _ = tx.send(result);
+                            // game over: update the leaderboard here
+                            // (replaces the per-game thread that waited for the result)
+                            let mut leaderboard =
+                                leaderboard.lock().unwrap_or_else(|e| e.into_inner());
+                            let _ = leaderboard.update(
+                                [&result.p1_username, &result.p2_username],
+                                [result.p1_result, result.p2_result],
+                            );
+                            drop(leaderboard);
                             workload_clone.fetch_sub(1, Ordering::Release);
                         } else {
                             matches.push(Reverse(WrappedMatch {
                                 // assume now is earlier than time + interval
                                 time: time + interval,
                                 game_match,
-                                tx,
                             }));
                         }
                     }
@@ -196,16 +206,20 @@ impl MultiThreadedServer {
     }
 
     pub fn with_config(config: ServerConfig) -> Self {
+        // update leaderboard
+        let leaderboard = Arc::new(Mutex::new(Leaderboard::from_path(&PathBuf::from(
+            LEADERBOARD_SAVE_PATH,
+        ))));
         let mut tickers = Vec::with_capacity(MAX_MATCH_WORKER);
 
         for _ in 0..MAX_MATCH_WORKER {
             tickers.push(Ticker::new());
-            tickers.last_mut().unwrap().run();
+            tickers.last_mut().unwrap().run(Arc::clone(&leaderboard));
         }
 
         Self {
             state: Arc::new(MultiThreadedServerState {
-                leaderboard: Mutex::new(Leaderboard::from_path(&PathBuf::from(LEADERBOARD_SAVE_PATH))),
+                leaderboard,
                 waiting_list: Mutex::new(WaitingList::new()),
                 config,
                 tickers: Mutex::new(tickers),
@@ -249,21 +263,29 @@ impl MultiThreadedServer {
     /// This design is to make sure all send and recv in game match
     /// won't block game match (so it can record time correctly)
     fn handle_socket(stream: TcpStream, state: Arc<MultiThreadedServerState>) {
-        let Ok(mut tcp_writer) = stream.try_clone() else {
+        let Ok(tcp_writer) = stream.try_clone() else {
             return;
         };
+        // A stuck client may stall a ticker for at most this long per write,
+        // then counts as disconnected. Only affects writes, not read_line.
+        let _ = tcp_writer.set_write_timeout(Some(Duration::from_millis(5)));
         let mut tcp_reader = BufReader::new(stream);
-        let (client_tx, client_rx) = channel::<String>();
+        // replies and frames are written directly (replaces channel + relay)
+        let client_tx = MultiThreadedSender(Arc::new(Mutex::new(tcp_writer)));
 
-        // When a client connects to server, launch this write_task
-        let relay = spawn(move || {
-            while let Ok(msg) = client_rx.recv() {
-                // relay message
-                if tcp_writer.write_all(msg.as_bytes()).is_err() {
-                    break;
-                }
-            }
-        });
+        // relay thread is removed for performance concerning
+
+        // let (client_tx, client_rx) = channel::<String>();
+        //
+        // // When a client connects to server, launch this write_task
+        // let relay = spawn(move || {
+        //     while let Ok(msg) = client_rx.recv() {
+        //         // relay message
+        //         if tcp_writer.write_all(msg.as_bytes()).is_err() {
+        //             break;
+        //         }
+        //     }
+        // });
 
         // tx to send message to game_match (is some only when game starts)
         let mut match_tx = None;
@@ -321,7 +343,7 @@ impl MultiThreadedServer {
                             let (tx, rx) = channel();
                             let conn = ServerConn::new(
                                 username.clone(),
-                                MultiThreadedSender(client_tx.clone()),
+                                client_tx.clone(),
                                 MultiThreadedReceiver(rx),
                             );
 
@@ -340,35 +362,19 @@ impl MultiThreadedServer {
                             if let Some(game_match) = waiting_list.try_pair(&state.config) {
                                 drop(waiting_list); // unlock
 
-                                // You are p2, you should send game_match to ticker
-                                let state_clone = Arc::clone(&state);
-                                spawn(move || {
-                                    let _ = game_match.init();
+                                // You are p2, you should send game_match to ticker.
+                                let _ = game_match.init();
 
-                                    let mut tickers = state_clone.tickers.lock().unwrap();
-                                    // use Ordering::Relaxed because we don't need workload to be so balanced
-                                    // and we want this function as fast as possible.
-                                    let Some(ticker) = tickers
-                                        .iter_mut()
-                                        .min_by_key(|t| t.workload.load(Ordering::Relaxed))
-                                    else {
-                                        return; // no ticker
-                                    };
-
+                                let mut tickers = state.tickers.lock().unwrap();
+                                // use Ordering::Relaxed because we don't need workload to be so balanced
+                                // and we want this function as fast as possible.
+                                if let Some(ticker) = tickers
+                                    .iter_mut()
+                                    .min_by_key(|t| t.workload.load(Ordering::Relaxed))
+                                {
                                     // register game_match
-                                    let (tx, rx) = channel();
-                                    ticker.add_match(game_match, tx);
-
-                                    let Ok(result) = rx.recv() else {
-                                        return;
-                                    };
-
-                                    let mut leaderboard = state_clone.leaderboard.lock().unwrap();
-                                    let _ = leaderboard.update(
-                                        [&result.p1_username, &result.p2_username],
-                                        [result.p1_result, result.p2_result],
-                                    );
-                                });
+                                    ticker.add_match(game_match);
+                                }
                             } else {
                                 // You are p1, you should waite for opponent,
                                 // don't launch game_match thread
@@ -393,9 +399,8 @@ impl MultiThreadedServer {
             }
         }
 
-        // drop tx and relay will exit loop. Then it can join
-        drop(client_tx);
-        let _ = relay.join();
+        // drop(client_tx);
+        // let _ = relay.join();
         if let Some(username) = queued_username {
             let _ = state.waiting_list.lock().unwrap().remove(&username);
         }
