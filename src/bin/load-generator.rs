@@ -1,13 +1,15 @@
 use std::{env, time::Duration};
 
+use rand::{SeedableRng, rngs::SmallRng};
+use rand_distr::Distribution;
 use tokio::{
     io::{self, AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::TcpStream,
     time::Instant,
 };
 
-const MATCH_RATIO: f32 = 0.95;
-const TEST_DURATION: Duration = Duration::from_hours(1);
+const MATCH_RATIO: f32 = 0.9;
+const TEST_DURATION: Duration = Duration::from_mins(30);
 
 enum SuperLightClientStatus {
     Idle,
@@ -51,7 +53,7 @@ async fn main() {
         let server_addr = server_addr.clone();
         tasks.spawn(async move {
             // prevent large amount of connections at same time
-            tokio::time::sleep(Duration::from_millis(2 * i as u64)).await;
+            tokio::time::sleep(Duration::from_millis(3 * i as u64)).await;
 
             let Ok(mut client) =
                 SuperLightClient::new_with_name(&server_addr, Some(i.to_string())).await
@@ -94,9 +96,9 @@ async fn main() {
 }
 
 impl SuperLightClient {
-    async fn new(server_addr: &str) -> Self {
-        Self::new_with_name(server_addr, None).await.unwrap()
-    }
+    // async fn new(server_addr: &str) -> Self {
+    //     Self::new_with_name(server_addr, None).await.unwrap()
+    // }
 
     async fn new_with_name(server_addr: &str, username: Option<String>) -> Result<Self, ()> {
         let Ok(tcp_stream) = TcpStream::connect(server_addr).await else {
@@ -152,6 +154,9 @@ impl SuperLightClient {
             username = Self::random_name();
         }
 
+        // Normal rng cannot pass .await
+        let mut rng = SmallRng::from_rng(&mut rand::rng());
+
         loop {
             match self.status {
                 SuperLightClientStatus::Idle => {
@@ -185,6 +190,7 @@ impl SuperLightClient {
                             .await?;
                     } else if msg.starts_with("gameover") {
                         self.match_count += 1;
+                        tokio::time::sleep(Self::random_sleep_time(&mut rng)).await;
                         self.status = SuperLightClientStatus::Idle;
                     } else {
                     }
@@ -196,5 +202,12 @@ impl SuperLightClient {
     fn random_action() -> char {
         const ACTIONS: [char; 7] = ['C', 'W', 'L', 'R', 'D', 'H', 'E'];
         ACTIONS[rand::random_range(0..ACTIONS.len())]
+    }
+
+    /// A random sleep time follows Gaussian distribution
+    fn random_sleep_time(rng: &mut SmallRng) -> Duration {
+        let normal = rand_distr::Normal::new(50.0, 10.0).unwrap();
+        let t = (normal.sample(rng) as u64).max(0);
+        Duration::from_millis(t)
     }
 }
