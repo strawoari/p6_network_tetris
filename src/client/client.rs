@@ -88,9 +88,9 @@ pub enum GameResult {
 impl Display for GameResult {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            GameResult::Win => write!(f, "win"),
-            GameResult::Lose => write!(f, "lose"),
-            GameResult::Draw => write!(f, "draw"),
+            GameResult::Win => write!(f, "WIN"),
+            GameResult::Lose => write!(f, "LOSE"),
+            GameResult::Draw => write!(f, "DRAW"),
         }
     }
 }
