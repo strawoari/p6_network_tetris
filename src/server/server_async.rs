@@ -163,13 +163,19 @@ impl AsyncServer {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
                     let Ok(cmd) = ClientCmd::from_str(buf.trim()) else {
-                        eprintln!("Invalid client cmd: {}", buf.trim());
+                        // invalid input
+                        let _ = client_tx.send(ServerCmd::Rejected.to_string());
                         continue;
                     };
 
                     // serve
                     match cmd {
                         ClientCmd::Register(username) => {
+                            // if in game match
+                            if match_tx.is_some() {
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
+                                continue;
+                            }
                             let registered = valid_username(&username)
                                 && state.leaderboard.lock().await.register(username).is_ok();
                             if registered {
@@ -181,6 +187,11 @@ impl AsyncServer {
                             }
                         }
                         ClientCmd::Leaderboard => {
+                            // if in game match
+                            if match_tx.is_some() {
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
+                                continue;
+                            }
                             let mut leaderboard = state.leaderboard.lock().await;
                             let len = leaderboard.len();
                             let lb_str = leaderboard.show();
@@ -189,6 +200,11 @@ impl AsyncServer {
                             let _ = client_tx.send(response);
                         }
                         ClientCmd::MatchMake(username) => {
+                            // if in game match
+                            if match_tx.is_some() {
+                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
+                                continue;
+                            }
                             // Invalid / unregistered / already playing bots cannot enter the queue.
                             let registered =
                                 state.leaderboard.lock().await.is_registered(&username);
