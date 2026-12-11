@@ -174,7 +174,7 @@ impl FromStr for ServerCmd {
                     "loss" => Ok(Self::GameOver(GameResult::Loss)),
                     "draw" => Ok(Self::GameOver(GameResult::Draw)),
                     _ => Err(Self::Err::ParseServerCmdError),
-                }
+                },
                 _ => Err(Self::Err::ParseServerCmdError),
             },
             "ok" => Ok(Self::RegisterSuccess),
