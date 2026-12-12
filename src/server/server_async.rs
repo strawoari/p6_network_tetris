@@ -294,16 +294,12 @@ impl AsyncServer {
                             };
                         }
                         ClientCmd::Input(_action) => {
-                            // Don't accept input commands when game is not on
                             if let Some(tx) = &match_tx {
                                 if tx.send(cmd.to_string()).is_err() {
-                                    // in case of game match accidentally exit
+                                    // the game has just ended
                                     match_tx = None;
-                                    let _ = client_tx.send(ServerCmd::Rejected.to_string());
                                 }
-                            } else {
-                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
-                            };
+                            }
                         }
                     };
                 }
