@@ -405,7 +405,7 @@ impl SuperLightClient {
                         self.match_count += 1;
                         let slot = match msg.split_whitespace().nth(1) {
                             Some("win") => Some(0),
-                            Some("lose") => Some(1),
+                            Some("loss") => Some(1),
                             Some("draw") => Some(2),
                             _ => None,
                         };
