@@ -363,9 +363,7 @@ impl MultiProcessServer {
                     self.send_to_client(token, &response);
                 }
                 ClientCmd::MatchMake(username) => self.matchmake(token, username),
-                ClientCmd::Input(_) if !in_game => {
-                    self.send_to_client(token, &ServerCmd::Rejected.to_string());
-                }
+                ClientCmd::Input(_) if !in_game => {}
                 ClientCmd::Input(action) => self.forward_input(token, action),
             }
         }
@@ -417,7 +415,7 @@ impl MultiProcessServer {
             .and_then(|client| client.game)
         else {
             // no token no game
-            self.send_to_client(token, &ServerCmd::Rejected.to_string());
+            // self.send_to_client(token, &ServerCmd::Rejected.to_string());
             return;
         };
         let Some(index) = self.game_player_index(game_token, token) else {

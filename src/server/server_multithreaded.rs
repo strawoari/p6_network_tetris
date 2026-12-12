@@ -1,17 +1,7 @@
 use std::{
-    cmp::Reverse,
-    collections::BinaryHeap,
-    io::{BufRead, BufReader, Write},
-    net::TcpStream,
-    path::PathBuf,
-    str::FromStr,
-    sync::{
-        Arc, Condvar, Mutex,
-        atomic::{AtomicUsize, Ordering},
-        mpsc::{Receiver, TryRecvError, channel},
-    },
-    thread::spawn,
-    time::{Duration, Instant},
+    cmp::Reverse, collections::BinaryHeap, io::{BufRead, BufReader, Write}, net::TcpStream, path::PathBuf, str::FromStr, sync::{
+        Arc, Condvar, Mutex, atomic::{AtomicUsize, Ordering}, mpsc::{Receiver, Sender, TryRecvError, channel},
+    }, thread::spawn, time::{Duration, Instant},
 };
 
 use crate::{
@@ -288,7 +278,7 @@ impl MultiThreadedServer {
         // });
 
         // tx to send message to game_match (is some only when game starts)
-        let mut match_tx = None;
+        let mut match_tx: Option<Sender<String>> = None;
         // username while this socket sits in the matchmaking queue
         let mut queued_username: Option<String> = None;
         let mut buf = String::new();
@@ -298,6 +288,11 @@ impl MultiThreadedServer {
             match tcp_reader.read_line(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {
+                    if let Some(tx) = &match_tx {
+                        if tx.send(String::new()).is_err() {
+                            match_tx = None;
+                        }
+                    }
                     let Ok(cmd) = ClientCmd::from_str(buf.trim()) else {
                         let _ = client_tx.send(ServerCmd::Rejected.to_string());
                         continue;
@@ -383,16 +378,12 @@ impl MultiThreadedServer {
                             };
                         }
                         ClientCmd::Input(_action) => {
-                            // Don't accept input commands when game is not on
                             if let Some(tx) = &match_tx {
                                 if tx.send(cmd.to_string()).is_err() {
-                                    // in case of game match accidentally exit
+                                    // the game has just ended
                                     match_tx = None;
-                                    let _ = client_tx.send(ServerCmd::Rejected.to_string());
                                 }
-                            } else {
-                                let _ = client_tx.send(ServerCmd::Rejected.to_string());
-                            };
+                            }
                         }
                     };
                 }
